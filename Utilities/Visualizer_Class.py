@@ -166,7 +166,7 @@ class Sim_Visualizer():
         Subplot.tick_params(which = 'minor', length = 4, labelsize = 6)
         Subplot.tick_params(which = 'major', length = 8, labelsize = 6)
 
-        Pol_tick_scale = 5 * 5* sqrt(Q_Intensity**2 + U_Intensity**2) / max(I_Intensity.flatten())
+        Pol_tick_scale = 10 * sqrt(Q_Intensity**2 + U_Intensity**2) / max(I_Intensity.flatten())
         
         pol_angle = 0.5 * arctan2(U_Intensity , Q_Intensity)
         
@@ -523,6 +523,8 @@ class Sim_Visualizer():
             # Colormap = colormaps[Colormap_str]
             # Colormap.set_bad("k")
             Image: AxesImage = Image_Subplot.imshow(Data_to_plot, interpolation = 'bilinear', cmap = Colormap, extent = tuple(axes_limits), vmin = Cmap_min, vmax = Cmap_max, )
+
+            # Image_Subplot.set_aspect(1)
 
             if Radiation_Component != "Pattern":
                 colorbar: Colorbar = Main_Figure.colorbar(Image, ax = Image_Subplot, fraction = 0.046 * abs(axes_limits[2] - axes_limits[3]) / abs(axes_limits[0] - axes_limits[1]), pad = 0.04)

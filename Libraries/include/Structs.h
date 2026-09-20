@@ -139,10 +139,10 @@ struct Hotspot_model_parameters_type {
     /*! @brief The hotspot initial position, specified as [Time, Distance, Polar Angle, Azimuth Angle]. */
     double Init_Position[4]{};
 
-    /*! @brief Struct that holds all the hotspot model parameters. */
-    Hotspot_model_params_type Profile_params{};
+    /*! @brief Struct that holds the hotspot profile parameters. */
+    Hotspot_profile_type Profile_params{};
 
-    /*! @brief The peak density value in [g / cm^3]. */
+    /*! @brief The peak density value in [1 / cm^3]. */
     double Electron_density_scale{};
 
     /*! @brief The peak temperature value in [K]. */
@@ -294,61 +294,55 @@ struct Numerical_metric_params_type {
 
     Spline_selection_enums e_Spline_type{};
 
-    /*! @brief The ADM mass. */
-    double M_ADM{};
+    Compactification_scheme_enums e_Compactificaton_type{};
 
     /*! @brief The horizon radius. NOTE: This is NOT normalized to the mass. */ 
     double Horizon_radius{};
 
-    /*! @brief The ADM rotation parameter. NOTE: This is NOT normalized to the mass. */ 
-    double a_ADM{};
+    /*! @brief The numerical star radius at the equator. NOTE: This is NOT normalized to the mass. */
+    double Star_radius{};
 
-    /* ============ Pointers to the numerical metric potentials control vector arrays ============ = */
-
-    double* F_0_control_vector{};
-    double* F_1_control_vector{};
-    double* F_2_control_vector{};
-    double* W_control_vector{};
-    int Control_vector_size{};
+    /* ============ Pointers to the numerical metric potentials ============ = */
 
     double* Raw_F_0_data{};
     double* Raw_F_1_data{};
     double* Raw_F_2_data{};
     double* Raw_W_data{};
 
+    /* ============ Pointers to the numerical metric potentials control vector arrays ============ = */
+
+    double* Raw_Surface_compactified_coord{};
+    /* mu = cos(theta) */
+    double* Raw_Surface_mu_coord{};
+
+    size_t Surface_grid_size{};
+    double Surface_mu_max{};
+    double Surface_mu_min{};
+
     /* ============ Pointers to the coordinate grid, its step and control vector arrays ============ = */
 
     double* Compactified_radial_grid{};
-    double* Compactified_radial_grid_steps{};
-    double* Compactified_radial_grid_control_vector{};
-    long long Radial_grid_size{};
+    size_t Radial_grid_size{};
+    double Radial_grid_max{};
+    double Radial_grid_min{};
 
     double* Theta_grid{};
-    double* Theta_grid_steps{};
-    double* Theta_grid_control_vector{};
-    long long Theta_grid_size{};
+    size_t Theta_grid_size{};
+    double Theta_grid_max{};
+    double Theta_grid_min{};
 
     /*! @brief Enum that decides which anzatz to use for the numerical metric line element. */
     Numerical_Anzatz_enums e_Anzatz{};
 
-    /* @brief String with the full path to the metric spline XML. */
+    /* @brief String with the full path to the metric csv. */
     std::string Metric_file_path{};
+
+    /* @brief String with the full path to the stellar surface csv. */
+    std::string Stellar_surface_file_path{};
 
 };
 
 struct Spline_arguments_type {
-
-    /*! @brief Real value in the range [0, 1] that interpolates between radial grid points. */
-    double Radial_natural_param{};
-
-    /*! @brief Real value in the range [0, 1] that interpolates between theta grid points. */
-    double Theta_natural_param{};
-
-    /*! @brief The index of the desired grid point in the Compactified_radial_grid array. */
-    long long Radial_idx{};
-
-    /*! @brief The index of the desired grid point in the Theta_grid array. */
-    long long Theta_idx{};
 
     /*! @brief The interpolated radial coordinate. */
     double r_coord{};

@@ -296,6 +296,7 @@
     <ClInclude Include="Libraries\include\KHR\khrplatform.h" />
     <ClInclude Include="Libraries\include\Model_Structs.h" />
     <ClInclude Include="Libraries\include\Novikov_Thorne_model.h" />
+    <ClInclude Include="Libraries\include\rapidcsv.h" />
     <ClInclude Include="Libraries\include\Spacetimes.h" />
     <ClInclude Include="Libraries\include\Step_Controller.h" />
     <ClInclude Include="Libraries\include\Structs.h" />
@@ -324,7 +325,6 @@
     <ClCompile Include="src\IO_files.cpp" />
     <ClCompile Include="src\Lensing.cpp" />
     <ClCompile Include="src\Novikov_Thorne_disk_model.cpp" />
-    <ClCompile Include="src\Numerical_metric.cpp" />
     <ClCompile Include="src\Main.cpp" />
     <ClCompile Include="src\Rendering_Engine.cpp" />
     <ClCompile Include="src\Sim_Modes.cpp" />
@@ -333,6 +333,7 @@
     <ClCompile Include="src\Spacetimes\Janis_Newman_Winicour.cpp" />
     <ClCompile Include="src\Spacetimes\Kerr.cpp" />
     <ClCompile Include="src\Spacetimes\Minkowski.cpp" />
+    <ClCompile Include="src\Spacetimes\Numerical_metric.cpp" />
     <ClCompile Include="src\Spacetimes\Observer.cpp" />
     <ClCompile Include="src\Spacetimes\Regular_Black_Hole.cpp" />
     <ClCompile Include="src\Spacetimes\Wormhole.cpp" />

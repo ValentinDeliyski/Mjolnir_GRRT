@@ -187,7 +187,9 @@ class Metric_parameters():
                  "Metric_type", 
                  "Numerical_metric_spline_type",
                  "Numerical_metric_spline_path",
+                 "Numerical_stellar_surface_path",
                  "Numerical_metric_anzatz_type",
+                 "Numerical_metric_compactification_type",
                  "Distance_to_singular_point",
                  "Scattering_radius")
 
@@ -318,7 +320,7 @@ class Simulation_configurator:
                                              ESDIRK54_Step_controller_D_gain: dict[str, float | str] = {"Value": 0.1 / 5, "Unit": "[-]"},
                                              ESDIRK54_Gustafsson_controller_k_1: dict[str, float | str] = {"Value": 0.367 / 5, "Unit": "[-]"},
                                              ESDIRK54_Gustafsson_controller_k_2: dict[str, float | str] = {"Value": 0.268 / 5, "Unit": "[-]"},
-                                             Max_integration_count: dict[str, float | str] = {"Value": 1e7, "Unit": "[-]"},
+                                             Max_integration_count: dict[str, float | str] = {"Value": 1e6, "Unit": "[-]"},
                                              max_affine_parameter: dict[str, float | str] = {"Value": 1e6, "Unit": "[M]"},
                                              use_adaptive_step: dict[str, int | str] = {"Value": 1, "Unit": "[M]"},
                                              max_upper_stepsize: dict[str, float | str] = {"Value": 100, "Unit": "[M]"},
@@ -427,8 +429,10 @@ class Simulation_configurator:
                                            Halo_compactness: dict[str, float | str] = {"Value": 1e-4, "Unit": "[-]"},
                                            Halo_mass: dict[str, float | str] = {"Value": 1e4, "Unit": "[M]"},
                                            Metric_type: dict[str, str] = {"Value": "Kerr", "Unit": "[-]"},
-                                           Numerical_metric_spline_path: str = "",
+                                           Numerical_metric_data_path: str = "",
+                                           Numerical_stellar_surface_path: str = "",
                                            Numerical_metric_anzatz_type: dict[str, str] = {"Value": "Anzatz_1", "Unit": "[-]"},
+                                           Numerical_metric_compactification_type: dict[str, str] = {"Value": "BH_Scheme", "Unit": "[-]"},
                                            Numerical_metric_spline_type: dict[str, str] = {"Value": "GSL_cubic", "Unit": "[-]"},
                                            Distance_to_singular_point: dict[str, float | str] = {"Value": 1e-4, "Unit": "[M]"},
                                            Scattering_radius: dict[str, float | str] = {"Value": 100, "Unit": "[M]"},):
@@ -448,7 +452,9 @@ class Simulation_configurator:
         self.metric_parameters.Halo_mass = Halo_mass
         self.metric_parameters.Metric_type = Metric_type
         self.metric_parameters.Numerical_metric_spline_type = Numerical_metric_spline_type
-        self.metric_parameters.Numerical_metric_spline_path = Numerical_metric_spline_path
+        self.metric_parameters.Numerical_metric_spline_path = Numerical_metric_data_path
+        self.metric_parameters.Numerical_metric_compactification_type = Numerical_metric_compactification_type
+        self.metric_parameters.Numerical_stellar_surface_path = Numerical_stellar_surface_path
         self.metric_parameters.Numerical_metric_anzatz_type = Numerical_metric_anzatz_type
         self.metric_parameters.Scattering_radius = Scattering_radius
         self.metric_parameters.Distance_to_singular_point = Distance_to_singular_point
@@ -748,11 +754,12 @@ class Simulation_configurator:
                 
             case "Numerical":
                 ET.SubElement(Metric_subelement, "Metric_type", units = "[-]").text = "{}".format("Numerical")
-                ET.SubElement(Metric_subelement, "ADM_Mass", units = "[M]").text = "{}".format(self.metric_parameters.Mass["Value"])
                 ET.SubElement(Metric_subelement, "Horizon_radius", units = "[G/c^2]").text = "{}".format(self.metric_parameters.Horizon_radius["Value"])
-                ET.SubElement(Metric_subelement, "ADM_ang_momentum", units = "[M]").text = "{}".format(self.metric_parameters.Spin["Value"])
-                ET.SubElement(Metric_subelement, "Numerical_metric_anzatz_type", units = "[M]").text = "{}".format(self.metric_parameters.Numerical_metric_anzatz_type["Value"])
+                ET.SubElement(Metric_subelement, "Numerical_metric_anzatz_type").text = "{}".format(self.metric_parameters.Numerical_metric_anzatz_type["Value"])
                 ET.SubElement(Metric_subelement, "Numerical_metric_spline_path").text = "{}".format(self.metric_parameters.Numerical_metric_spline_path)
+                ET.SubElement(Metric_subelement, "Numerical_stellar_surface_path").text = "{}".format(self.metric_parameters.Numerical_stellar_surface_path)
+                ET.SubElement(Metric_subelement, "Numerical_metric_compactification_type").text = "{}".format(self.metric_parameters.Numerical_metric_compactification_type["Value"])
+                
                 ET.SubElement(Metric_subelement, "Numerical_metric_spline_type").text = "{}".format(self.metric_parameters.Numerical_metric_spline_type["Value"])
                 
             case _:

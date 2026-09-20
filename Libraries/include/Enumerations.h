@@ -92,7 +92,7 @@ enum Disk_model_enums : std::underlying_type_t <std::byte> {
     /* This is the model used in https://arxiv.org/pdf/2209.09931, with an added cutoff exponential. */
     e_Phenom_RIAF_2 = 1,
 
-    /* This is the model used analogous to e_Colab_test_1, but it is used with actual synchrotron functions. */
+    /* This is the density used in e_Colab_test_1, but it is used with actual synchrotron functions. */
     e_Phenom_RIAF_3 = 2,
 
     /* This is the model used in https://iopscience.iop.org/article/10.3847/1538-4357/ab96c6/pdf */
@@ -104,7 +104,7 @@ enum Disk_model_enums : std::underlying_type_t <std::byte> {
     /* This model exists for testing purposes (see the plasma integration tests in https://www.aanda.org/articles/aa/pdf/2020/09/aa38573-20.pdf )*/
     e_Debug_constant_density = 5,
 
-    /* TODO */
+    /* Axi-symmetric numerical disks with polytropic EOS. Only the density is interpolated. */
     e_Numerical = 6
 
 };
@@ -114,8 +114,13 @@ enum Numerical_Anzatz_enums : std::underlying_type_t <std::byte> {
     /* This is the anzatz used in Stoycho / Galin's paper - https://arxiv.org/pdf/2402.08469 */
     e_Anzatz_1 = 0,
 
-    /* This is the anzatz used in the Heirdeiro paper - https://arxiv.org/pdf/1501.04319 */
-    e_Anzatz_2 = 1
+    /* This is the anzatz used in the Heirdeiro paper (https://arxiv.org/pdf/1501.04319) and the RNS code.
+       NOTE: RNS uses a different naming scheme for the metric potentials:
+       --- 2 * F_0 = \gamma + \rho 
+       --- 2 * F_1 = 2 * \alpha
+       --- 2 * F_2 = \gamma - \rho 
+       NOTE: To get the RNS line element, one needs to set r_H = 0. */
+    e_Anzatz_2 = 1,
 
 };
 
@@ -157,28 +162,11 @@ enum XYZ_enums: std::underlying_type_t <std::byte> {
 
 };
 
-enum Image_Orders: std::underlying_type_t <std::byte> {
-
-    e_direct       = 0,
-    e_first        = 1,
-    e_second       = 2,
-    e_third        = 3,
-    e_order_number = 4,
-
-};
-
 enum Return_Values: std::underlying_type_t <std::byte> {
 
     OK    =  0,
     ERROR =  1,
     NOT_IN_EMISSION_MEDIUM = 2
-
-};
-
-enum Orbit_select: std::underlying_type_t <std::byte> {
-
-    Inner = 0,
-    Outer = 1,
 
 };
 
@@ -250,5 +238,12 @@ enum Order_counging_enums : std::underlying_type_t <std::byte> {
 
     e_Turning_point_based = 0,
     e_Equatorial_crossing_based = 1
+
+};
+
+enum Compactification_scheme_enums : std::underlying_type_t<std::byte> {
+
+    e_BH_scheme = 0,
+    e_NS_scheme = 1
 
 };

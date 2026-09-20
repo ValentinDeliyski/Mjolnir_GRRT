@@ -1,5 +1,7 @@
 ﻿#include "Input_parser.h"
 #include "tinyxml2.h"
+#include "rapidcsv.h"
+#include <optional>
 
 Return_Values static parse_hotspot_params(tinyxml2::XMLElement* Hotspot_element, Hotspot_model_parameters_type *Hotspot_params) {
 
@@ -1260,282 +1262,253 @@ Return_Values static parse_observer_parameters(tinyxml2::XMLElement* Observer_el
     return OK;
 
 }
+Return_Values static parse_numerical_stellar_surface_csv(std::string CSV_path, Metric_parameters_type* Metric_params) {
 
-Return_Values static parse_numerical_metric_XML(tinyxml2::XMLElement* Spline_XML, Metric_parameters_type* Metric_params) {
+    /* These exist to check weather the grid size actually got found and parsed from the csv. */
+    std::optional<int> surface_grid_size;
+    std::optional<double> mu_grid_min;
+    std::optional<double> mu_grid_max;
 
-    tinyxml2::XMLElement* F0_control_vector_element;
-    tinyxml2::XMLElement* F1_control_vector_element;
-    tinyxml2::XMLElement* F2_control_vector_element;
-    tinyxml2::XMLElement* W_control_vector_element;
+    std::ifstream file(CSV_path);
+    if (!file.is_open()) { throw std::runtime_error("Mjolnir ERROR: Could not open CSV file at path: " + CSV_path); }
 
-    tinyxml2::XMLElement* Raw_F0_data_element;
-    tinyxml2::XMLElement* Raw_F1_data_element;
-    tinyxml2::XMLElement* Raw_F2_data_element;
-    tinyxml2::XMLElement* Raw_W_data_element;
+    std::string line;
+    while (std::getline(file, line)) {
 
-    tinyxml2::XMLElement* Compactified_radial_grid_element;
-    tinyxml2::XMLElement* Compactified_radial_grid_control_vector_element;
-    tinyxml2::XMLElement* Theta_grid_element;
-    tinyxml2::XMLElement* Theta_grid_control_vector_element;
+        if (line.empty() || line[0] != '#') { break; }
 
-    tinyxml2::XMLElement* temp_param_var;
+        try {
 
-    // -------------------- The F_0 control vector
+            if (size_t pos_x = line.find("surface_grid_size = "); pos_x != std::string::npos) {
 
-    F0_control_vector_element = Spline_XML->FirstChildElement("F_0")->FirstChildElement("Control_vector");
-    if (F0_control_vector_element == nullptr) { std::cout << "Failed to parse the numerical F_0 potential control vector node!" << "\n"; return ERROR; }
+                surface_grid_size = std::stoi(line.substr(pos_x + sizeof("surface_grid_size = ") - 1));
 
-    /* Parse the length of the control vector and allocate an array to hold it. */
-    int Control_vector_size = std::stoi(F0_control_vector_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.F_0_control_vector = new double[Control_vector_size];
-    Metric_params->Numerical_metric_params.Control_vector_size = Control_vector_size;
+            }
+            else if (size_t pos_x_min = line.find("min_mu = "); pos_x_min != std::string::npos) {
 
-    for (int idx = 0; idx <= Control_vector_size - 1; idx++) {
+                mu_grid_min = std::stod(line.substr(pos_x_min + sizeof("min_mu = ") - 1));
 
-        temp_param_var = F0_control_vector_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the numerical F_0 potential control vector component at idx {}! \n", idx) ; return ERROR; }
+            }
+            else if (size_t pos_x_max = line.find("max_mu = "); pos_x_max != std::string::npos) {
 
-        Metric_params->Numerical_metric_params.F_0_control_vector[idx] = std::stod(temp_param_var->GetText());
+                mu_grid_max = std::stod(line.substr(pos_x_max + sizeof("max_mu = ") - 1));
+
+            }
+          
+        }
+        catch (const std::exception& error) {
+
+            throw std::runtime_error("Failed to convert grid size in header: \"" + line + "\". Cause: " + error.what());
+
+        }
+    }
+    file.close();
+
+    /* This part is the actual validation that the above code found and parsed to integers the grid sizes. */
+    if (!surface_grid_size.has_value() or !mu_grid_min.has_value() or !mu_grid_max.has_value()) {
+
+        std::string missing_keys;
+
+        if (!surface_grid_size.has_value()) missing_keys += "surface_grid_size ";
+        if (!mu_grid_min.has_value()) missing_keys += "min_mu ";
+        if (!mu_grid_max.has_value()) missing_keys += "max_mu ";
+
+        throw std::runtime_error("Mjolnir ERROR: Could not parse the numerical grid size parameter: " + missing_keys);
+    }
+
+    Metric_params->Numerical_metric_params.Surface_grid_size = surface_grid_size.value();
+    Metric_params->Numerical_metric_params.Surface_mu_max = mu_grid_max.value();
+    Metric_params->Numerical_metric_params.Surface_mu_min = mu_grid_min.value();
+
+    rapidcsv::Document CSV_reader(CSV_path,
+                                  rapidcsv::LabelParams(0, -1),
+                                  rapidcsv::SeparatorParams(','),
+                                  rapidcsv::ConverterParams(),
+                                  rapidcsv::LineReaderParams(true, '#'));
+
+    // ----------------------------------------------------------------------- 
+
+    Metric_params->Numerical_metric_params.Raw_Surface_compactified_coord = new double[Metric_params->Numerical_metric_params.Surface_grid_size];
+
+    auto x_parse_result = CSV_reader.GetColumn<double>("x");
+    std::copy(x_parse_result.begin(), x_parse_result.end(), Metric_params->Numerical_metric_params.Raw_Surface_compactified_coord);
+
+    // ----------------------------------------------------------------------- 
+
+    Metric_params->Numerical_metric_params.Raw_Surface_mu_coord = new double[Metric_params->Numerical_metric_params.Surface_grid_size];
+
+    auto mu_parse_result = CSV_reader.GetColumn<double>("mu");
+    std::copy(mu_parse_result.begin(), mu_parse_result.end(), Metric_params->Numerical_metric_params.Raw_Surface_mu_coord);
+
+    // ----------------------------------------------------------------------- 
+
+    return OK;
+
+}
+
+Return_Values static parse_numerical_metric_csv(std::string CSV_path, Metric_parameters_type* Metric_params) {
+
+    /* These exist to check weather the grid size actually got found and parsed from the csv. */
+    std::optional<double> Star_radius;
+
+    std::optional<int> Radial_grid_size;
+    std::optional<double> Radial_grid_min;
+    std::optional<double> Radial_grid_max;
+
+    std::optional<int> Theta_grid_size;
+    std::optional<double> Theta_grid_min;
+    std::optional<double> Theta_grid_max;
+
+    std::ifstream file(CSV_path);
+    if (!file.is_open()) { throw std::runtime_error("Mjolnir ERROR: Could not open CSV file at path: " + CSV_path); }
+
+    std::string line;
+    while (std::getline(file, line)) {
+
+        if (line.empty() || line[0] != '#') { break; }
+
+        try {
+
+            if (size_t pos_r_star = line.find("r_star = "); pos_r_star != std::string::npos) {
+
+                Star_radius = std::stod(line.substr(pos_r_star + sizeof("r_star = ") - 1));
+
+            }
+            else if (size_t pos_x = line.find("x_grid_size = "); pos_x != std::string::npos) {
+
+                Radial_grid_size = std::stoi(line.substr(pos_x + sizeof("x_grid_size = ") - 1));
+
+            }
+            else if (size_t pos_x_min = line.find("min_x = "); pos_x_min != std::string::npos) {
+
+                Radial_grid_min = std::stod(line.substr(pos_x_min + sizeof("min_x = ") - 1));
+
+            }
+            else if (size_t pos_x_max = line.find("max_x = "); pos_x_max != std::string::npos) {
+
+                Radial_grid_max = std::stod(line.substr(pos_x_max + sizeof("max_x = ") - 1));
+
+            }
+            else if (size_t pos_theta = line.find("theta_grid_size = "); pos_theta != std::string::npos) {
+
+                Theta_grid_size = std::stoi(line.substr(pos_theta + sizeof("theta_grid_size = ") - 1));
+
+            }
+            else if (size_t pos_theta_min = line.find("min_theta = "); pos_theta_min != std::string::npos) {
+
+                Theta_grid_min = std::stod(line.substr(pos_theta_min + sizeof("min_theta = ") - 1));
+
+            }
+            else if (size_t pos_theta_max = line.find("max_theta = "); pos_theta_max != std::string::npos) {
+
+                Theta_grid_max = std::stod(line.substr(pos_theta_max + sizeof("max_theta = ") - 1));
+
+            }
+        }
+        catch (const std::exception& error) {
+
+            throw std::runtime_error("Failed to convert grid size in header: \"" + line + "\". Cause: " + error.what());
+
+        }
+    }
+    file.close();
+
+    /* This part is the actual validation that the above code found and parsed to integers the grid sizes. */
+    if (!Radial_grid_size.has_value() or !Theta_grid_size.has_value() or
+        !Radial_grid_min.has_value() or !Radial_grid_max.has_value() or
+        !Theta_grid_min.has_value() or !Theta_grid_max.has_value() or
+        (!Star_radius.has_value() and Metric_params->Numerical_metric_params.e_Compactificaton_type == Compactification_scheme_enums::e_NS_scheme)) {
+
+        std::string missing_keys;
+
+        if (Metric_params->Numerical_metric_params.e_Compactificaton_type == Compactification_scheme_enums::e_NS_scheme) {
+
+            if (!Star_radius.has_value()) missing_keys += "r_star ";
+
+        }
+
+        if (!Radial_grid_size.has_value()) missing_keys += "x_grid_size ";
+        if (!Theta_grid_size.has_value()) missing_keys += "theta_grid_size ";
+        if (!Theta_grid_min.has_value()) missing_keys += "min_theta ";
+        if (!Theta_grid_max.has_value()) missing_keys += "max_theta ";
+        if (!Radial_grid_max.has_value()) missing_keys += "max_x ";
+        if (!Radial_grid_min.has_value()) missing_keys += "min_x ";
+
+        throw std::runtime_error("Mjolnir ERROR: Could not parse the numerical grid size parameter: " + missing_keys);
+    }
+
+    if (Metric_params->Numerical_metric_params.e_Compactificaton_type == Compactification_scheme_enums::e_NS_scheme) {
+
+        Metric_params->Numerical_metric_params.Star_radius = Star_radius.value();
 
     }
 
-    // -------------------- The Raw F_0 data
+    Metric_params->Numerical_metric_params.Radial_grid_size = Radial_grid_size.value();
+    Metric_params->Numerical_metric_params.Radial_grid_max = Radial_grid_max.value();
+    Metric_params->Numerical_metric_params.Radial_grid_min = Radial_grid_min.value();
 
-    Raw_F0_data_element = Spline_XML->FirstChildElement("Raw_F_0");
-    if (Raw_F0_data_element == nullptr) { std::cout << "Failed to parse the raw numerical F_0 potential data!" << "\n"; return ERROR; }
+    Metric_params->Numerical_metric_params.Theta_grid_size = Theta_grid_size.value();
+    Metric_params->Numerical_metric_params.Theta_grid_max = Theta_grid_max.value();
+    Metric_params->Numerical_metric_params.Theta_grid_min = Theta_grid_min.value();
 
-    int Data_length = std::stoi(Raw_F0_data_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.Raw_F_0_data = new double[Data_length];
+    rapidcsv::Document CSV_reader(CSV_path,
+                                  rapidcsv::LabelParams(0, -1),
+                                  rapidcsv::SeparatorParams(','),
+                                  rapidcsv::ConverterParams(),
+                                  rapidcsv::LineReaderParams(true, '#'));
 
-    for (int idx = 0; idx <= Data_length - 1; idx++) {
+    // ----------------------------------------------------------------------- 
 
-        temp_param_var = Raw_F0_data_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the raw numerical F_0 potential data at idx {}! \n", idx); return ERROR; }
+    Metric_params->Numerical_metric_params.Raw_F_0_data = new double[Metric_params->Numerical_metric_params.Radial_grid_size * 
+                                                                     Metric_params->Numerical_metric_params.Theta_grid_size];
 
-        Metric_params->Numerical_metric_params.Raw_F_0_data[idx] = std::stod(temp_param_var->GetText());
+    auto F_0_parse_result = CSV_reader.GetColumn<double>("F_0");
+    std::copy(F_0_parse_result.begin(), F_0_parse_result.end(), Metric_params->Numerical_metric_params.Raw_F_0_data);
 
-    }
+    // ----------------------------------------------------------------------- 
 
-    // -------------------- The F_1 control vector
+    Metric_params->Numerical_metric_params.Raw_F_1_data = new double[Metric_params->Numerical_metric_params.Radial_grid_size *
+                                                                     Metric_params->Numerical_metric_params.Theta_grid_size];
 
-    F1_control_vector_element = Spline_XML->FirstChildElement("F_1")->FirstChildElement("Control_vector");
-    if (F1_control_vector_element == nullptr) { std::cout << "Failed to parse the numerical F_1 potential control vector node!" << "\n"; return ERROR; }
+    auto F_1_parse_result = CSV_reader.GetColumn<double>("F_1");
+    std::copy(F_1_parse_result.begin(), F_1_parse_result.end(), Metric_params->Numerical_metric_params.Raw_F_1_data);
 
-    /* Parse the length of the control vector and allocate an array to hold it. */
-    Control_vector_size = std::stoi(F1_control_vector_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.F_1_control_vector = new double[Control_vector_size];
+    // ----------------------------------------------------------------------- 
 
-    for (int idx = 0; idx <= Control_vector_size - 1; idx++) {
+    Metric_params->Numerical_metric_params.Raw_F_2_data = new double[Metric_params->Numerical_metric_params.Radial_grid_size *
+                                                                     Metric_params->Numerical_metric_params.Theta_grid_size];
 
-        temp_param_var = F1_control_vector_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the numerical F_1 potential control vector component at idx {}! \n", idx); return ERROR; }
+    auto F_2_parse_result = CSV_reader.GetColumn<double>("F_2");
+    std::copy(F_2_parse_result.begin(), F_2_parse_result.end(), Metric_params->Numerical_metric_params.Raw_F_2_data);
 
-        Metric_params->Numerical_metric_params.F_1_control_vector[idx] = std::stod(temp_param_var->GetText());
+    // ----------------------------------------------------------------------- 
 
-    }
+    Metric_params->Numerical_metric_params.Raw_W_data = new double[Metric_params->Numerical_metric_params.Radial_grid_size *
+                                                                   Metric_params->Numerical_metric_params.Theta_grid_size];
 
-    // -------------------- The Raw F_1 data
+    auto W_parse_result = CSV_reader.GetColumn<double>("W");
+    std::copy(W_parse_result.begin(), W_parse_result.end(), Metric_params->Numerical_metric_params.Raw_W_data);
 
-    Raw_F1_data_element = Spline_XML->FirstChildElement("Raw_F_1");
-    if (Raw_F1_data_element == nullptr) { std::cout << "Failed to parse the raw numerical F_1 potential data!" << "\n"; return ERROR; }
+    // ----------------------------------------------------------------------- 
 
-    Data_length = std::stoi(Raw_F1_data_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.Raw_F_1_data = new double[Data_length];
+    Metric_params->Numerical_metric_params.Compactified_radial_grid = new double[Metric_params->Numerical_metric_params.Radial_grid_size];
 
-    for (int idx = 0; idx <= Data_length - 1; idx++) {
+    auto x_parse_result = CSV_reader.GetColumn<double>("x");
+    std::copy(x_parse_result.begin(), 
+              x_parse_result.begin() + Metric_params->Numerical_metric_params.Radial_grid_size, 
+              Metric_params->Numerical_metric_params.Compactified_radial_grid);
 
-        temp_param_var = Raw_F1_data_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the raw numerical F_1 potential data at idx {}! \n", idx); return ERROR; }
+    // ----------------------------------------------------------------------- 
 
-        Metric_params->Numerical_metric_params.Raw_F_1_data[idx] = std::stod(temp_param_var->GetText());
+    Metric_params->Numerical_metric_params.Theta_grid = new double[Metric_params->Numerical_metric_params.Theta_grid_size];
 
-    }
+    auto theta_parse_result = CSV_reader.GetColumn<double>("theta");
 
-    // -------------------- The F_2 control vector
+    for (int idx = 0; idx < Metric_params->Numerical_metric_params.Theta_grid_size; idx++) {
 
-    F2_control_vector_element = Spline_XML->FirstChildElement("F_2")->FirstChildElement("Control_vector");
-    if (F2_control_vector_element == nullptr) { std::cout << "Failed to parse the numerical F_2 potential control vector node!" << "\n"; return ERROR; }
-
-    /* Parse the length of the control vector and allocate an array to hold it. */
-    Control_vector_size = std::stoi(F2_control_vector_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.F_2_control_vector = new double[Control_vector_size];
-
-    for (int idx = 0; idx <= Control_vector_size - 1; idx++) {
-
-        temp_param_var = F2_control_vector_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the numerical F_2 potential control vector component at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.F_2_control_vector[idx] = std::stod(temp_param_var->GetText());
+        Metric_params->Numerical_metric_params.Theta_grid[idx] = theta_parse_result[idx * Metric_params->Numerical_metric_params.Radial_grid_size];
 
     }
-
-    // -------------------- The Raw F_2 data
-
-    Raw_F2_data_element = Spline_XML->FirstChildElement("Raw_F_2");
-    if (Raw_F2_data_element == nullptr) { std::cout << "Failed to parse the raw numerical F_2 potential data!" << "\n"; return ERROR; }
-
-    Data_length = std::stoi(Raw_F2_data_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.Raw_F_2_data = new double[Data_length];
-
-    for (int idx = 0; idx <= Data_length - 1; idx++) {
-
-        temp_param_var = Raw_F2_data_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the raw numerical F_2 potential data at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.Raw_F_2_data[idx] = std::stod(temp_param_var->GetText());
-
-    }
-    // -------------------- The W control vector
-
-    W_control_vector_element = Spline_XML->FirstChildElement("W")->FirstChildElement("Control_vector");
-    if (W_control_vector_element == nullptr) { std::cout << "Failed to parse the numerical W potential control vector node!" << "\n"; return ERROR; }
-
-    /* Parse the length of the control vector and allocate an array to hold it. */
-    Control_vector_size = std::stoi(W_control_vector_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.W_control_vector = new double[Control_vector_size];
-
-    for (int idx = 0; idx <= Control_vector_size - 1; idx++) {
-
-        temp_param_var = W_control_vector_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the numerical W potential control vector component at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.W_control_vector[idx] = std::stod(temp_param_var->GetText());
-
-    }
-
-    // -------------------- The Raw W data
-
-    Raw_W_data_element = Spline_XML->FirstChildElement("Raw_W");
-    if (Raw_W_data_element == nullptr) { std::cout << "Failed to parse the raw numerical W potential data!" << "\n"; return ERROR; }
-
-    Data_length = std::stoi(Raw_W_data_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.Raw_W_data = new double[Data_length];
-
-    for (int idx = 0; idx <= Data_length - 1; idx++) {
-
-        temp_param_var = Raw_W_data_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the raw numerical W potential data at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.Raw_W_data[idx] = std::stod(temp_param_var->GetText());
-
-    }
-
-    // -------------------- The compactified radial coordinate grid 
-
-    Compactified_radial_grid_element = Spline_XML->FirstChildElement("Coordinate_grid")->FirstChildElement("Compactified_radial_coordinate_grid")->FirstChildElement("Grid_knots");
-    if (Compactified_radial_grid_element == nullptr) { std::cout << "Failed to parse the compactified radial coordinate grid knots node!" << "\n"; return ERROR; }
-
-    /* Parse the length of the controll vector and allocate an array to hold it. */
-    int Grid_size = std::stoi(Compactified_radial_grid_element->Attribute("Grid_size"));
-    Metric_params->Numerical_metric_params.Compactified_radial_grid = new double[Grid_size];
-    Metric_params->Numerical_metric_params.Radial_grid_size = Grid_size;
-
-
-    for (int idx = 0; idx <= Grid_size - 1; idx++) {
-
-        temp_param_var = Compactified_radial_grid_element->FirstChildElement(static_cast<const char*>(("Grid_point_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the compactified radial coordinate knot component at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.Compactified_radial_grid[idx] = std::stod(temp_param_var->GetText());
-
-    }
-
-    // -------------------- The compactified radial coordinate control vector - not strictly needed, 
-    //                      but I use it as a sanity check to make sure the spline does not break somewhere 
-
-    Compactified_radial_grid_control_vector_element = Spline_XML->FirstChildElement("Coordinate_grid")->FirstChildElement("Compactified_radial_coordinate_grid")->FirstChildElement("Control_vector");
-    if (Compactified_radial_grid_control_vector_element == nullptr) { std::cout << "Failed to parse the compactified radial coordinate grid knots node!" << "\n"; return ERROR; }
-
-    /* Parse the length of the controll vector and allocate an array to hold it. */
-    Control_vector_size = std::stoi(Compactified_radial_grid_control_vector_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_control_vector = new double[Control_vector_size];
-
-    for (int idx = 0; idx <= Control_vector_size - 1; idx++) {
-
-        temp_param_var = Compactified_radial_grid_control_vector_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the compactified radial coordinate control vector component at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.Compactified_radial_grid_control_vector[idx] = std::stod(temp_param_var->GetText());
-
-    }
-
-    // -------------------- The theta grid 
-
-    Theta_grid_element = Spline_XML->FirstChildElement("Coordinate_grid")->FirstChildElement("Theta_coordinate_grid")->FirstChildElement("Grid_knots");
-    if (Theta_grid_element == nullptr) { std::cout << "Failed to parse the theta grid knots node!" << "\n"; return ERROR; }
-
-    /* Parse the length of the controll vector and allocate an array to hold it. */
-    Grid_size = std::stoi(Theta_grid_element->Attribute("Grid_size"));
-    Metric_params->Numerical_metric_params.Theta_grid = new double[Grid_size];
-    Metric_params->Numerical_metric_params.Theta_grid_size = Grid_size;
-
-    for (int idx = 0; idx <= Grid_size - 1; idx++) {
-
-        temp_param_var = Theta_grid_element->FirstChildElement(static_cast<const char*>(("Grid_point_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the theta knot component at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.Theta_grid[idx] = std::stod(temp_param_var->GetText());
-
-    }
-
-    // -------------------- The theta control vector - not strictly needed, 
-    //                      but I use it as a sanity check to make sure the spline does not break somewhere 
-
-    Theta_grid_control_vector_element = Spline_XML->FirstChildElement("Coordinate_grid")->FirstChildElement("Theta_coordinate_grid")->FirstChildElement("Control_vector");
-    if (Theta_grid_control_vector_element == nullptr) { std::cout << "Failed to parse the theta coordinate grid knots node!" << "\n"; return ERROR; }
-
-    /* Parse the length of the controll vector and allocate an array to hold it. */
-    Control_vector_size = std::stoi(Theta_grid_control_vector_element->Attribute("Component_number"));
-    Metric_params->Numerical_metric_params.Theta_grid_control_vector = new double[Control_vector_size];
-
-    for (int idx = 0; idx <= Control_vector_size - 1; idx++) {
-
-        temp_param_var = Theta_grid_control_vector_element->FirstChildElement(static_cast<const char*>(("Component_idx_" + std::to_string(idx)).c_str()));
-        if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the theta coordinate control vector component at idx {}! \n", idx); return ERROR; }
-
-        Metric_params->Numerical_metric_params.Theta_grid_control_vector[idx] = std::stod(temp_param_var->GetText());
-
-    }
-
-    // -------------------- Setup the theta grid step array
-
-    Metric_params->Numerical_metric_params.Theta_grid_steps = new double[Metric_params->Numerical_metric_params.Theta_grid_size - 1 + 6];
-
-    if (Metric_params->Numerical_metric_params.Theta_grid_size < 4) { throw std::runtime_error("Mjolnir ERROR: Not enough theta grid points"); }
-
-    for (int idx = 0; idx < Metric_params->Numerical_metric_params.Theta_grid_size - 1; idx++) {
-
-        Metric_params->Numerical_metric_params.Theta_grid_steps[idx + 3] = Metric_params->Numerical_metric_params.Theta_grid[idx + 1] - Metric_params->Numerical_metric_params.Theta_grid[idx];
-
-    }
-
-    Metric_params->Numerical_metric_params.Theta_grid_steps[0] = Metric_params->Numerical_metric_params.Theta_grid_steps[3];
-    Metric_params->Numerical_metric_params.Theta_grid_steps[1] = Metric_params->Numerical_metric_params.Theta_grid_steps[3];
-    Metric_params->Numerical_metric_params.Theta_grid_steps[2] = Metric_params->Numerical_metric_params.Theta_grid_steps[3];
-
-    Metric_params->Numerical_metric_params.Theta_grid_steps[3 + Metric_params->Numerical_metric_params.Theta_grid_size - 1] = Metric_params->Numerical_metric_params.Theta_grid_steps[3 + Metric_params->Numerical_metric_params.Theta_grid_size - 2];
-    Metric_params->Numerical_metric_params.Theta_grid_steps[3 + Metric_params->Numerical_metric_params.Theta_grid_size - 0] = Metric_params->Numerical_metric_params.Theta_grid_steps[3 + Metric_params->Numerical_metric_params.Theta_grid_size - 2];
-    Metric_params->Numerical_metric_params.Theta_grid_steps[3 + Metric_params->Numerical_metric_params.Theta_grid_size + 1] = Metric_params->Numerical_metric_params.Theta_grid_steps[3 + Metric_params->Numerical_metric_params.Theta_grid_size - 2];
-
-    // -------------------- Setup the radial grid step array
-
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_steps = new double[Metric_params->Numerical_metric_params.Radial_grid_size - 1 + 6];
-
-    if (Metric_params->Numerical_metric_params.Radial_grid_size < 4) { throw std::runtime_error("Mjolnir ERROR: Not enough radial grid points"); }
-
-    for (int idx = 0; idx < Metric_params->Numerical_metric_params.Radial_grid_size - 1; idx++) {
-
-        Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[idx + 3] = Metric_params->Numerical_metric_params.Compactified_radial_grid[idx + 1] - Metric_params->Numerical_metric_params.Compactified_radial_grid[idx];
-
-    }
-
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[0] = Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3];
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[1] = Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3];
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[2] = Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3];
-
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3 + Metric_params->Numerical_metric_params.Radial_grid_size - 1] = Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3 + Metric_params->Numerical_metric_params.Radial_grid_size - 2];
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3 + Metric_params->Numerical_metric_params.Radial_grid_size - 0] = Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3 + Metric_params->Numerical_metric_params.Radial_grid_size - 2];
-    Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3 + Metric_params->Numerical_metric_params.Radial_grid_size + 1] = Metric_params->Numerical_metric_params.Compactified_radial_grid_steps[3 + Metric_params->Numerical_metric_params.Radial_grid_size - 2];
 
     return OK;
 
@@ -1645,29 +1618,45 @@ Return_Values static parse_metric_parameters(tinyxml2::XMLElement* Metric_elemen
         Metric_params->e_Spacetime = Numerical;
 
         temp_param_var = Metric_element->FirstChildElement("Numerical_metric_spline_path");
-        if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical metric XML file path!" << "\n"; return ERROR; }
+        if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical metric csv file path!" << "\n"; return ERROR; }
         Metric_params->Numerical_metric_params.Metric_file_path = temp_param_var->GetText();
 
-        tinyxml2::XMLDocument Spline_XML;
-        tinyxml2::XMLError e_parse_result = Spline_XML.LoadFile(temp_param_var->GetText());
-        if (e_parse_result != tinyxml2::XML_SUCCESS) { return ERROR; }
 
-        temp_param_var = Spline_XML.FirstChildElement("Metric_spline_coefficients");
-        if (temp_param_var == nullptr) { std::cout << "Failed to parse the metric spline coefficients node!" << "\n"; return ERROR; }
+        std::string Compactification_type = Metric_element->FirstChildElement("Numerical_metric_compactification_type")->GetText();
 
-        if (OK != parse_numerical_metric_XML(temp_param_var, Metric_params)) { std::cout << "Failed to parse the metric XML!" << "\n"; return ERROR; }
+        if (0 == strcmp(static_cast<const char*>(Compactification_type.c_str()), "BH_Scheme")) {
+
+            Metric_params->Numerical_metric_params.e_Compactificaton_type = e_BH_scheme;
+
+        }
+        else if (0 == strcmp(static_cast<const char*>(Compactification_type.c_str()), "NS_Scheme")) {
+
+            Metric_params->Numerical_metric_params.e_Compactificaton_type = e_NS_scheme;
+
+            temp_param_var = Metric_element->FirstChildElement("Numerical_stellar_surface_path");
+            if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical stellar surface csv file path!" << "\n"; return ERROR; }
+            Metric_params->Numerical_metric_params.Stellar_surface_file_path = temp_param_var->GetText();
+
+
+        }
+        else {
+
+            std::cout << "Mjolnir ERROR: Unsupported compactification type!\n";
+            return ERROR;
+
+        }
+
+        if (OK != parse_numerical_metric_csv(Metric_params->Numerical_metric_params.Metric_file_path, Metric_params)) { std::cout << "Failed to parse the metric csv!" << "\n"; return ERROR; }
+
+        if (Compactification_scheme_enums::e_NS_scheme == Metric_params->Numerical_metric_params.e_Compactificaton_type) {
+
+            if (OK != parse_numerical_stellar_surface_csv(Metric_params->Numerical_metric_params.Stellar_surface_file_path, Metric_params)) { std::cout << "Failed to parse the stellar surface csv!" << "\n"; return ERROR; }
+
+        }
 
         temp_param_var = Metric_element->FirstChildElement("Horizon_radius");
-        if (temp_param_var == nullptr) { std::cout << "Failed to parse the horizon radius!" << "\n"; return ERROR; }
+        if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical horizon radius!" << "\n"; return ERROR; }
         Metric_params->Numerical_metric_params.Horizon_radius = std::stod(temp_param_var->GetText());
-
-        temp_param_var = Metric_element->FirstChildElement("ADM_Mass");
-        if (temp_param_var == nullptr) { std::cout << "Failed to parse the ADM mass!" << "\n"; return ERROR; }
-        Metric_params->Numerical_metric_params.M_ADM = std::stod(temp_param_var->GetText());
-
-        temp_param_var = Metric_element->FirstChildElement("ADM_ang_momentum");
-        if (temp_param_var == nullptr) { std::cout << "Failed to parse the ADM angular momentum!" << "\n"; return ERROR; }
-        Metric_params->Numerical_metric_params.a_ADM = std::stod(temp_param_var->GetText());
 
         std::string Anzatz_type = Metric_element->FirstChildElement("Numerical_metric_anzatz_type")->GetText();
 
@@ -1719,6 +1708,7 @@ Return_Values static parse_metric_parameters(tinyxml2::XMLElement* Metric_elemen
     return OK;
 
 }
+
 
 Return_Values static parse_file_manager_params(tinyxml2::XMLElement* File_manager_element, File_manager_parameters* File_manager_params) {
 

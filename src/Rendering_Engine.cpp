@@ -6,31 +6,31 @@
 #include "Sim_Modes.h"
 #include <iostream>
 
-void Rendering_engine::OpenGL_init(std::shared_ptr<Initial_conditions_type> p_Init_Conditions) {
+void Rendering_engine::OpenGL_init(Initial_conditions_type& p_Init_Conditions) {
 
     // Allocate the intensity and texture buffers
 
-    this->ray_number_x = p_Init_Conditions->Observer_params.resolution_x;
-    this->ray_number_y = p_Init_Conditions->Observer_params.resolution_y;
+    this->ray_number_x = p_Init_Conditions.Observer_params.resolution_x;
+    this->ray_number_y = p_Init_Conditions.Observer_params.resolution_y;
 
     this->Intensity_buffer = (float*)calloc(static_cast<size_t>(this->ray_number_x) * static_cast<size_t>(this->ray_number_y), sizeof(float));
     this->texture_buffer   = (float*)calloc(static_cast<size_t>(this->ray_number_x) * static_cast<size_t>(this->ray_number_y) * 3, sizeof(float));
 
     // Calculate the aspect ratio of the rendering window
 
-    float Y_angle_max = float(p_Init_Conditions->Observer_params.y_angle_max);
-    float Y_angle_min = float(p_Init_Conditions->Observer_params.y_angle_min);
-    float X_angle_max = float(p_Init_Conditions->Observer_params.x_angle_max);
-    float X_angle_min = float(p_Init_Conditions->Observer_params.x_angle_min);
+    float Y_angle_max = float(p_Init_Conditions.Observer_params.y_angle_max);
+    float Y_angle_min = float(p_Init_Conditions.Observer_params.y_angle_min);
+    float X_angle_max = float(p_Init_Conditions.Observer_params.x_angle_max);
+    float X_angle_min = float(p_Init_Conditions.Observer_params.x_angle_min);
 
     float aspect_ratio = (Y_angle_max - Y_angle_min) / (X_angle_max - X_angle_min);
     
-    if (!p_Init_Conditions->Observer_params.Use_angular_coords) {
+    if (!p_Init_Conditions.Observer_params.Use_angular_coords) {
 
-        Y_angle_max = float(atan2(p_Init_Conditions->Observer_params.y_max, p_Init_Conditions->Observer_params.distance));
-        Y_angle_min = float(atan2(p_Init_Conditions->Observer_params.y_min, p_Init_Conditions->Observer_params.distance));
-        X_angle_max = float(atan2(p_Init_Conditions->Observer_params.x_max, p_Init_Conditions->Observer_params.distance));
-        X_angle_min = float(atan2(p_Init_Conditions->Observer_params.x_min, p_Init_Conditions->Observer_params.distance));
+        Y_angle_max = float(atan2(p_Init_Conditions.Observer_params.y_max, p_Init_Conditions.Observer_params.distance));
+        Y_angle_min = float(atan2(p_Init_Conditions.Observer_params.y_min, p_Init_Conditions.Observer_params.distance));
+        X_angle_max = float(atan2(p_Init_Conditions.Observer_params.x_max, p_Init_Conditions.Observer_params.distance));
+        X_angle_min = float(atan2(p_Init_Conditions.Observer_params.x_min, p_Init_Conditions.Observer_params.distance));
 
         aspect_ratio = (Y_angle_max - Y_angle_min) / (X_angle_max - X_angle_min);
 
@@ -46,7 +46,15 @@ void Rendering_engine::OpenGL_init(std::shared_ptr<Initial_conditions_type> p_In
     // Tell GLFW we are using the CORE profile -> we only have the modern functions
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    this->window = glfwCreateWindow(1024, int(aspect_ratio * 1024), "Mjolnir GRRT", NULL, NULL);
+    if (aspect_ratio < 1) {
+
+        this->window = glfwCreateWindow(1024, int(aspect_ratio * 1024), "Mjolnir GRRT", NULL, NULL);
+    }
+    else {
+
+        this->window = glfwCreateWindow(int(1024 / aspect_ratio), 1024, "Mjolnir GRRT", NULL, NULL);
+
+    }
 
     // Introduce the window into the current context
     glfwMakeContextCurrent(this->window);
@@ -57,8 +65,15 @@ void Rendering_engine::OpenGL_init(std::shared_ptr<Initial_conditions_type> p_In
     // Load GLAD so it configures OpenGL
     gladLoadGL();
 
-    // Specify the viewport of OpenGL in the Window -> x = [0, aspect_ratio * 1024], y = [0, 1024]
-    glViewport(0, 0, 1024, int(aspect_ratio * 1024));
+    if (aspect_ratio < 1) {
+
+        glViewport(0, 0, 1024, int(aspect_ratio * 1024));
+    }
+    else {
+
+        glViewport(0, 0, int(1024 / aspect_ratio), 1024);
+
+    }
 
     // The simulation image is interpreted as a texture
     init_texture();
@@ -82,8 +97,8 @@ void Rendering_engine::OpenGL_init(std::shared_ptr<Initial_conditions_type> p_In
     Vertex_array.Linkattrib(1, 2, 4 * sizeof(float), (const void*)(2 * sizeof(float)));
 
     // Generates a Shader object using the shaders defualt.vert and default.frag
-    Shader shaderProgram(static_cast<const char*>(p_Init_Conditions->File_manager_params.Vert_shader_path.c_str()),
-                         static_cast<const char*>(p_Init_Conditions->File_manager_params.Frag_shader_path.c_str()));
+    Shader shaderProgram(static_cast<const char*>(p_Init_Conditions.File_manager_params.Vert_shader_path.c_str()),
+                         static_cast<const char*>(p_Init_Conditions.File_manager_params.Frag_shader_path.c_str()));
 
     shaderProgram.Activate();
 

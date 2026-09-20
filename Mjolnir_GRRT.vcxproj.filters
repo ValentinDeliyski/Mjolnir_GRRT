@@ -67,9 +67,6 @@
     <ClCompile Include="src\Input_parser.cpp">
       <Filter>Source Files\Math Library\Parsers</Filter>
     </ClCompile>
-    <ClCompile Include="src\Numerical_metric.cpp">
-      <Filter>Source Files\Spacetimes</Filter>
-    </ClCompile>
     <ClCompile Include="src\Geodesic_Integrator.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -78,6 +75,9 @@
     </ClCompile>
     <ClCompile Include="src\Emission_integrator.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Spacetimes\Numerical_metric.cpp">
+      <Filter>Source Files\Spacetimes</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -950,6 +950,9 @@
     </ClInclude>
     <ClInclude Include="Libraries\include\gsl\gsl_wavelet2d.h">
       <Filter>Header Files\gsl</Filter>
+    </ClInclude>
+    <ClInclude Include="Libraries\include\rapidcsv.h">
+      <Filter>Source Files\Math Library\Parsers</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

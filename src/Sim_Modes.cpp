@@ -39,7 +39,7 @@ void static print_progress(int current, int max, bool lens_from_file) {
 
 }
 
-void static Rendering_function(std::stop_token stop_token, Rendering_engine& Renderer, std::shared_ptr<Initial_conditions_type> p_Init_conditions) {
+void static Rendering_function(std::stop_token stop_token, Rendering_engine& Renderer, Initial_conditions_type& p_Init_conditions) {
 
     Renderer.OpenGL_init(p_Init_conditions);
     glfwSetKeyCallback(Renderer.window, Rendering_engine::Window_Callbacks::define_button_callbacks);
@@ -214,7 +214,7 @@ void run_image_generation(const Simulation_Context_type* const p_Sim_Context, Re
         */
 
         std::unique_ptr<Rendering_engine> Renderer = std::make_unique<Rendering_engine>();
-        std::jthread GUI_Thread(Rendering_function, std::ref(*Renderer), p_Sim_Context->p_Init_Conditions);
+        std::jthread GUI_Thread(Rendering_function, std::ref(*Renderer), std::ref(*p_Sim_Context->p_Init_Conditions));
 
         /*
         
@@ -332,9 +332,9 @@ void run_debug_simulation(const Simulation_Context_type* const p_Sim_Context) {
 
     Debug_struct.Array_length = 1500;
 
-    Debug_struct.NT_Flux_integral_array = std::make_unique<double[]>(1500);
+    Debug_struct.NT_Flux_integral_array = std::make_unique<double[]>(Debug_struct.Array_length);
     Debug_struct.NT_Flux_integral_array = std::move(p_Sim_Context->p_NT_model->Flux_integral_array);
-    Debug_struct.NT_Flux_r_coord_array = std::make_unique<double[]>(1500);
+    Debug_struct.NT_Flux_r_coord_array = std::make_unique<double[]>(Debug_struct.Array_length);
     Debug_struct.NT_Flux_r_coord_array = std::move(p_Sim_Context->p_NT_model->Flux_r_coords);
 
     File_manager.open_output_file();

@@ -12,10 +12,10 @@ struct Numerical_disk_params_type {
 	double Mag_pressure_Polytrope_coeff;
 	double Mag_pressure_Polytrope_index;
 
-
 	size_t Z_coord_grid_size;
 	size_t R_coord_grid_size;
 
+	/* NOTE: The "z" coordinate grid is in reallity z / r = cos(theta) */
 	std::shared_ptr<double[]> Z_coord_grid;
 	std::shared_ptr<double[]> R_coord_grid;
 
@@ -94,7 +94,7 @@ struct Colab_test_1_params_type {
 
 };
 
-struct Hotspot_model_params_type {
+struct Hotspot_profile_type {
 
 	double Density_power_law_scale;
 

@@ -346,46 +346,28 @@ private:
     gsl_spline2d* Spline_instance_exp_2F_2;
     gsl_spline2d* Spline_instance_W;
 
+    gsl_spline* Spline_instance_Stellar_Surface;
+
     gsl_interp_accel* Radial_interp_accelerator;
     gsl_interp_accel* Theta_interp_accelerator;
+    gsl_interp_accel* Surface_interp_accelerator;
 
     /* ------------------------------ Functions that evaluate the cubic B-spline of the metric potentials ------------------------------ */
 
-    Delta_coeffs_type get_delta_matrix(const double* const Grid_step_array, const long long idx) const;
-
-    void get_control_point_matrix(const double* const Control_vector, const long long r_idx, const long long theta_idx, double Control_matrix[4][4]) const;
-    void get_polynomial_basis_vector(const double natural_parameter, const Delta_coeffs_type* const Delta_coeffs, double* const Polynomial_basis_vector) const;
-    void get_derivative_polynomial_basis_vector(const double natural_parameter, const Delta_coeffs_type* const Delta_coeffs, double* const Polynomial_basis_vector) const;
-    void get_second_derivative_polynomial_basis_vector(const double natural_parameter, const Delta_coeffs_type* const Delta_coeffs, double* const Polynomial_basis_vector) const;
-
-    double evaluate_single_spline(const double Control_point_matrix[4][4], 
-                                  const double Radial_natural_parameter, 
-                                  const double Theta_natural_parameter,
-                                  const Delta_coeffs_type* const Radial_coeffs,
-                                  const Delta_coeffs_type* const Theta_coeffs,
-                                  Derivative_selector_enums Derivative_selector) const;
-
-    Numerical_metric_potentials_type evaluate_all_custom_splines(Spline_arguments_type s_Spline_args, Derivative_selector_enums Derivative_selector) const;
     Numerical_metric_potentials_type evaluate_all_gsl_splines(Spline_arguments_type s_Spline_args, Derivative_selector_enums Derivative_selector) const;
-
-    Numerical_metric_potentials_type evaluate_all_splines(Spline_arguments_type s_Spline_args, Derivative_selector_enums Derivative_selector) const;
     Numerical_metric_potentials_type compute_metric_components_from_spline(Spline_arguments_type s_Splnie_args, Derivative_selector_enums Derivative_selector) const;
 
-    double compactify_radial_coordiante(const double r) const;
+    double compactify_radial_coordinate(const double r) const;
+    double decompactify_radial_coordinate(const double x) const;
 
-    /* --------------------------------------------------- Metric and its derivatives -------------------------------------------------- */
-
-    Metric_type get_metric(const double* const State_Vector, long long radial_grid_idx, long long theta_grid_idx) const;
-    Metric_type get_dr_metric(const double* const State_Vector, long long radial_grid_idx, long long theta_grid_idx) const;
-    Metric_type get_dtheta_metric(const double* const State_Vector, long long radial_grid_idx, long long theta_grid_idx) const;
-    Metric_type get_d2r_metric(const double* const State_Vector, long long radial_grid_idx, long long theta_grid_idx) const;
+    bool Inside_stellar_surface(const double* const State_Vector) const;
 
 public:
 
     Numerical_metric(const Metric_parameters_type* const p_Metric_Parameters);
     ~Numerical_metric();
 
-    /* --------------------------------------------- Metric and its derivatives (wrappers) --------------------------------------------- */
+    /* --------------------------------------------- Metric and its derivatives --------------------------------------------- */
 
     Metric_type get_local_metric(const double* const Local_State_Vector) const override;
     Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;

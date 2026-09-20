@@ -140,8 +140,6 @@ void File_manager_class::write_metric_metadata(std::ofstream* Output_file) {
     case Numerical:
 
         *Output_file << "Numerical metric file path [-]: " << this->p_Initial_Conditions->Metric_parameters.Numerical_metric_params.Metric_file_path << "\n"
-                     << "ADM Mass [M]: " << this->p_Initial_Conditions->Metric_parameters.Numerical_metric_params.M_ADM << "\n"
-                     << "ADM spin parameter [M]: " << this->p_Initial_Conditions->Metric_parameters.Numerical_metric_params.a_ADM << "\n"
                      << "Metric Anzatz [-]: " << int(this->p_Initial_Conditions->Metric_parameters.Numerical_metric_params.e_Anzatz) << "\n";
 
         break;

@@ -384,14 +384,36 @@ class Polarization_visuzlier():
             test = ones(size(Source_Parser.Source_r))
             test[Right] =  test[Right] / 4
             
-        else:
-            Right = logical_or(Azimuth < pi / 2, 2 * pi - Azimuth < pi / 2)
-        
+        elif Current_fig_setting.Current_inserted_plot_idx == 1:
+            
+            Nigger_1 = (logical_or(Source_Parser.X_coords / self.Panel_B_context.ADM_mass < -0.25, Source_Parser.X_coords / self.Panel_B_context.ADM_mass > 1.2))
+            Nigger_2 = (logical_or(Source_Parser.Y_coords / self.Panel_B_context.ADM_mass < -1.6, Source_Parser.Y_coords / self.Panel_B_context.ADM_mass > -2.3))
+            Nigger = logical_not(logical_or(Nigger_1, Nigger_2))
+                                          
             test = ones(size(Source_Parser.Source_r))
-            test[Right] =  test[Right] * (1 - 0.98 * abs(cos(Azimuth[Right])))
+            test[Azimuth > 0] = test[Azimuth > 0] * 0.5
             
+        else:
             
-        Source_radius_condition = abs(Source_Parser.Source_r - Current_fig_setting.Orbit_radius) < Current_fig_setting.Source_curve_extraction_tol * test
+            test = ones(size(Source_Parser.Source_r))
+            
+            Right = logical_and(Azimuth < pi / 4, Azimuth > -pi / 2)
+            test[Right] = test[Right] * (1 - 0.98 * abs(cos(Azimuth[Right])))
+            
+            Up = Source_Parser.Y_coords > 4.8 * self.Panel_B_context.ADM_mass   
+            test[Up] =  test[Up] * 4
+            
+            test[Source_Parser.X_coords < -0.73 * self.Panel_B_context.ADM_mass] = test[Source_Parser.X_coords < -0.73 * self.Panel_B_context.ADM_mass] * 1.5
+            
+            Down = logical_and(Azimuth < 0, Azimuth > -pi / 2)
+            test[Down] =  test[Down] * (1 - 0.8 * abs(cos(Azimuth[Down])))
+            
+            Nigger_1 = (logical_or(Source_Parser.X_coords / self.Panel_B_context.ADM_mass < 2.4, Source_Parser.X_coords / self.Panel_B_context.ADM_mass > 3.7))
+            Nigger_2 = (logical_or(Source_Parser.Y_coords / self.Panel_B_context.ADM_mass < 3.6, Source_Parser.Y_coords / self.Panel_B_context.ADM_mass > 4.2))
+            Nigger = logical_not(logical_or(Nigger_1, Nigger_2))                
+            test[Nigger] =  test[Nigger] * 0.1
+                        
+        Source_radius_condition = abs(Source_Parser.Source_r - Current_fig_setting.Orbit_radius) < Current_fig_setting.Source_curve_extraction_tol * test 
         Filter_condition = logical_and(Source_Parser.Source_r > 0, Source_radius_condition)
 
         """ Some metric have inner images that I want to filter out. """   
@@ -476,7 +498,7 @@ class Polarization_visuzlier():
         
         """ ====================================== Target Panel image extraction ====================================== """
 
-        Target_radius_condition = abs(Target_Parser.Source_r - Current_fig_setting.Orbit_radius) < Current_fig_setting.Target_curve_extraction_tol * (1 + abs(arctan2((Target_Parser.Y_coords - Current_fig_setting.Target_origin_offset[1] * self.Panel_A_context.ADM_mass) , Target_Parser.X_coords))**1)
+        Target_radius_condition = abs(Target_Parser.Source_r - Current_fig_setting.Orbit_radius) < Current_fig_setting.Target_curve_extraction_tol * (1 + abs(arctan2((Target_Parser.Y_coords - Current_fig_setting.Target_origin_offset[1] * self.Panel_A_context.ADM_mass) , Target_Parser.X_coords))**0)
         Filter_condition = logical_and(Target_radius_condition, Target_Parser.Source_r > 0)
         
         Target_X_coords = Target_Parser.X_coords[Filter_condition]
@@ -558,7 +580,7 @@ class Polarization_visuzlier():
                 if idx > 0:
                     Current_length = Current_length + sqrt((Target_X_coords[idx] - Target_X_coords[idx - 1])**2 + (Target_Y_coords[idx] - Target_Y_coords[idx - 1])**2)
                     
-                if Current_length >= Total_length / Current_fig_setting.Extraction_point_number:
+                if Current_length >= Total_length / 45:
                     Current_length = 0
                     Final_idx_list.append(idx)
             
@@ -594,7 +616,7 @@ class Polarization_visuzlier():
                 Subplot.plot(Panel_A_intensity[0], Panel_A_intensity[1], "C0")
                           
             if Panel_B_intensity[0] is not None and Panel_B_intensity[1] is not None:
-                Subplot.plot(Panel_B_intensity[0], Panel_B_intensity[1], "C0")
+                Subplot.plot(Panel_B_intensity[0], Panel_B_intensity[1], "m")
             
             Subplot.set_xlim(0, 1)
             Subplot.set_xticks(self.x_ticks)
@@ -611,6 +633,17 @@ class Polarization_visuzlier():
             Subplot.set_title(r"Intensity [-]", fontsize = self.fontsize)
             Subplot.legend([self.Left_Panel_sim_name, self.Right_panel_sim_name], fontsize = self.fontsize - 10, loc = 'upper center', ncols = 2)
             
+            data_max = 0
+                        
+            if Panel_A_intensity[0] is not  None and Panel_A_intensity[1] is not None:
+                data_max = max(data_max, max(Panel_A_intensity[1]))
+                        
+            if Panel_B_intensity[0] is not  None and Panel_B_intensity[1] is not None:
+                data_max = max(data_max, max(Panel_B_intensity[1]))
+                                    
+            if data_max < 1e-3:
+                Subplot.yaxis.set_major_formatter(fixed_exp_formatter(int(floor(log10(data_max)))))
+                            
             Subplot.yaxis.set_major_locator(MaxNLocator(nbins = 6))
         
         elif Current_inserted_plot_idx is not None and Total_inserted_plot_num is not None:
@@ -642,7 +675,7 @@ class Polarization_visuzlier():
             if Panel_B_intensity[0] is not  None and Panel_B_intensity[1] is not None:
                 data_max = max(data_max, max(Panel_B_intensity[1]))
                         
-            if data_max < 1e-4:
+            if data_max < 1e-3:
                 ax.yaxis.set_major_formatter(fixed_exp_formatter(int(floor(log10(data_max)))))
                 
             ax.set_xlim(0, 1)
@@ -1118,91 +1151,94 @@ if __name__ == "__main__":
                 
     #             plt.show()
                 
-    Panel_A_path = "E:\\Numerical_metric_runs\\Zero_curvature\\Config_II_17_deg_B_0.0_1.0_0.0_min_order_0_max_order_0_zoom\\Numerical_results\\All_Segments_Results"
-    Panel_B_path = "C:\\Users\\Valur\\Documents\\Repos\\Mjolnir_GRRT\\Utilities\\Numerical_metric_runs\\Zero_curvature\\Config_II_17_deg_B_0.0_1.0_0.0_min_order_1_max_more_order_1_zoom\\Numerical_results\\All_Segments_Results"
-                  
-    Order_by_azimuth = True
-    Figure = plt.figure(figsize = (14, 5), layout = "compressed")
-    
-    Top_Panel_subplot = Figure.add_subplot(131)
-    Lower_Panel_subplot = Figure.add_subplot(132)
-    Intensity_subplot = Figure.add_subplot(133)
-    # Delta_Intensity_subplot = Figure.add_subplot(235)
-    # EVPA_subplot = Figure.add_subplot(233)
-    # Delta_EVPA_subplot = Figure.add_subplot(236)
-    
-    Subplots = [Top_Panel_subplot, Lower_Panel_subplot, Intensity_subplot, None, None, None]
-    
-    Test_fig_settings.Plot_settings[0][0].Subplot_list = Subplots.copy()
-    Test_fig_settings.Plot_settings[0][1].Subplot_list = Subplots.copy()
-    Test_fig_settings.Plot_settings[1][0].Subplot_list = Subplots.copy()
-    Test_fig_settings.Plot_settings[1][1].Subplot_list = Subplots.copy()
-    Test_fig_settings.Plot_settings[2][0].Subplot_list = Subplots.copy()
-    Test_fig_settings.Plot_settings[2][1].Subplot_list = Subplots.copy()
-    
-    Test_fig_settings.Plot_settings[1][0].Subplot_list[0] = None
-    # Test_fig_settings.Plot_settings[1][0].Subplot_list[2] = None
-    Test_fig_settings.Plot_settings[1][0].Subplot_list[3] = None
-    Test_fig_settings.Plot_settings[1][0].Subplot_list[4] = None
-    Test_fig_settings.Plot_settings[1][0].Subplot_list[5] = None
+    B_fields = [[0.87, 0.0, 0.5]]
+                
+    for B in B_fields:
+                    
+        Panel_A_path = rf"E:\\Numerical_metric_runs\\Zero_curvature\\Config_II_70_deg_B_{B[0]}_{B[1]}_{B[2]}_min_order_0_max_order_0_zoom\\Numerical_results\\All_Segments_Results"
+        Panel_B_path = rf"C:\\Users\\Valur\\Documents\\Repos\\Mjolnir_GRRT\\Utilities\\Numerical_metric_runs\\Zero_curvature\\Config_II_70_deg_B_{B[0]}_{B[1]}_{B[2]}_min_order_2_max_more_order_2_zoom\\Numerical_results\\All_Segments_Results"
+                    
+        Figure = plt.figure(figsize = (14, 5), layout = "compressed")
         
-    Test_fig_settings.Plot_settings[1][1].Subplot_list[0] = None
-    # Test_fig_settings.Plot_settings[1][1].Subplot_list[2] = None
-    Test_fig_settings.Plot_settings[1][1].Subplot_list[3] = None
-    Test_fig_settings.Plot_settings[1][1].Subplot_list[4] = None
-    Test_fig_settings.Plot_settings[1][1].Subplot_list[5] = None
-    
-    Test_fig_settings.Plot_settings[2][1].Subplot_list[0] = None
-    # Test_fig_settings.Plot_settings[2][1].Subplot_list[2] = None
-    Test_fig_settings.Plot_settings[2][1].Subplot_list[3] = None
-    Test_fig_settings.Plot_settings[2][1].Subplot_list[4] = None
-    Test_fig_settings.Plot_settings[2][1].Subplot_list[5] = None
-    
-    Visualizer_instance = Polarization_visuzlier(Panel_A_path = Panel_A_path, 
-                                                 Panel_B_path = Panel_B_path,
-                                                 fontsize = 22, 
-                                                 Fig_output_path = "E:\\Numerical_metric_runs\\Zero_curvature\\Figures\\Config_II_17_deg_min_order_1_max_order_1",
-                                                 Left_Panel_sim_name = r"Direct Image",
-                                                 Right_panel_sim_name = r"First Indirect Image",
-                                                 Fig_settings = Test_fig_settings)
-      
-    Figure.suptitle(r"$i = {}$, $B_r = {}$, $B_\theta = {}$, $B_\phi = {}$".format(float(Visualizer_instance.Panel_A_parser.Simulation_metadata["Observer Inclination [Deg]"]),
-                                                                                         Visualizer_instance.Panel_A_context.B_field[0],
-                                                                                         Visualizer_instance.Panel_A_context.B_field[1],
-                                                                                         Visualizer_instance.Panel_A_context.B_field[2]),
-                    fontsize = Visualizer_instance.fontsize + 4,
-                    bbox = dict(facecolor = 'none', edgecolor = 'black', boxstyle = 'round, pad = 0.25'),
-                    y = 0.98)
+        Top_Panel_subplot = Figure.add_subplot(131)
+        Lower_Panel_subplot = Figure.add_subplot(132)
+        Intensity_subplot = Figure.add_subplot(133)
+        # Delta_Intensity_subplot = Figure.add_subplot(235)
+        # EVPA_subplot = Figure.add_subplot(233)
+        # Delta_EVPA_subplot = Figure.add_subplot(236)
         
-    # Visualizer_instance.Plot_polarization_ticks(Scale_factor = 0.5, Pattern_only = True)   
-            
-    Visualizer_instance.Make_6_panel_plot()
+        Subplots = [Top_Panel_subplot, Lower_Panel_subplot, Intensity_subplot, None, None, None]
         
-    # Orber_by_azimuth = True
-    # Visualizer_instance.plot_QU_loops(r_source = 1 * 0.054, 
-    #                                   source_tolerance = 0.0008, 
-    #                                   target_tolerance = 0.00008,
-    #                                   num_points = 65, 
-    #                                   Curve_visualization = True,
-    #                                   Source_center_Y_offset = -0.94,
-    #                                   Target_center_Y_offset = 0.8,
-    #                                   Bounding_box_vertecies = [[-1.64, 2.07, 0.32, 2.75]])
-    
-    # # Visualizer_instance.get_image_at_fixed_source_radius_numerical_only(r_source = 0.24029573045223954249, 
-    # #                                                                     tolerance = 0.002, 
-    # #                                                                     length_step = 0.21, 
-    # #                                                                     Scale_factor = 0.75, 
-    # #                                                                     axis_limits = [-4, 4, -4, 4])
-    
-    # # if not os.path.exists(Visualizer_instance.Output_path):
-    # #     os.makedirs(Visualizer_instance.Output_path)
+        Test_fig_settings.Plot_settings[0][0].Subplot_list = Subplots.copy()
+        Test_fig_settings.Plot_settings[0][1].Subplot_list = Subplots.copy()
+        Test_fig_settings.Plot_settings[1][0].Subplot_list = Subplots.copy()
+        Test_fig_settings.Plot_settings[1][1].Subplot_list = Subplots.copy()
+        Test_fig_settings.Plot_settings[2][0].Subplot_list = Subplots.copy()
+        Test_fig_settings.Plot_settings[2][1].Subplot_list = Subplots.copy()
+        
+        Test_fig_settings.Plot_settings[1][0].Subplot_list[0] = None
+        # Test_fig_settings.Plot_settings[1][0].Subplot_list[2] = None
+        Test_fig_settings.Plot_settings[1][0].Subplot_list[3] = None
+        Test_fig_settings.Plot_settings[1][0].Subplot_list[4] = None
+        Test_fig_settings.Plot_settings[1][0].Subplot_list[5] = None
             
-    # if not os.path.isdir(Visualizer_instance.Output_path):
-    #     os.makedirs(Visualizer_instance.Output_path)    
+        Test_fig_settings.Plot_settings[1][1].Subplot_list[0] = None
+        # Test_fig_settings.Plot_settings[1][1].Subplot_list[2] = None
+        Test_fig_settings.Plot_settings[1][1].Subplot_list[3] = None
+        Test_fig_settings.Plot_settings[1][1].Subplot_list[4] = None
+        Test_fig_settings.Plot_settings[1][1].Subplot_list[5] = None
+        
+        Test_fig_settings.Plot_settings[2][1].Subplot_list[0] = None
+        # Test_fig_settings.Plot_settings[2][1].Subplot_list[2] = None
+        Test_fig_settings.Plot_settings[2][1].Subplot_list[3] = None
+        Test_fig_settings.Plot_settings[2][1].Subplot_list[4] = None
+        Test_fig_settings.Plot_settings[2][1].Subplot_list[5] = None
+        
+        Visualizer_instance = Polarization_visuzlier(Panel_A_path = Panel_A_path, 
+                                                    Panel_B_path = Panel_B_path,
+                                                    fontsize = 22, 
+                                                    Fig_output_path = "E:\\Numerical_metric_runs\\Zero_curvature\\Figures\\Config_V_70_deg_min_order_2_max_order_2",
+                                                    Left_Panel_sim_name = r"Direct Image",
+                                                    Right_panel_sim_name = r"Second Indirect Image",
+                                                    Fig_settings = Test_fig_settings)
+        
+        Figure.suptitle(r"$i = {}$, $B_r = {}$, $B_\theta = {}$, $B_\phi = {}$".format(float(Visualizer_instance.Panel_A_parser.Simulation_metadata["Observer Inclination [Deg]"]),
+                                                                                            Visualizer_instance.Panel_A_context.B_field[0],
+                                                                                            Visualizer_instance.Panel_A_context.B_field[1],
+                                                                                            Visualizer_instance.Panel_A_context.B_field[2]),
+                        fontsize = Visualizer_instance.fontsize + 4,
+                        bbox = dict(facecolor = 'none', edgecolor = 'black', boxstyle = 'round, pad = 0.25'),
+                        y = 0.98)
             
-    # Figure.savefig(Visualizer_instance.Output_path + "\\1_ISCO_B_{}_{}_{}_v3_test.pdf".format(Visualizer_instance.Panel_A_context.B_field[0],
-    #                                                                                         Visualizer_instance.Panel_A_context.B_field[1],
-    #                                                                                         Visualizer_instance.Panel_A_context.B_field[2]), bbox_inches = 'tight',
-    #                                                                                         pad_inches = 0.15)
-    
+        # Visualizer_instance.Plot_polarization_ticks(Scale_factor = 0.5, Pattern_only = True)   
+                
+        Visualizer_instance.Make_6_panel_plot()
+            
+        # Orber_by_azimuth = True
+        # Visualizer_instance.plot_QU_loops(r_source = 1 * 0.054, 
+        #                                   source_tolerance = 0.0008, 
+        #                                   target_tolerance = 0.00008,
+        #                                   num_points = 65, 
+        #                                   Curve_visualization = True,
+        #                                   Source_center_Y_offset = -0.94,
+        #                                   Target_center_Y_offset = 0.8,
+        #                                   Bounding_box_vertecies = [[-1.64, 2.07, 0.32, 2.75]])
+        
+        # # Visualizer_instance.get_image_at_fixed_source_radius_numerical_only(r_source = 0.24029573045223954249, 
+        # #                                                                     tolerance = 0.002, 
+        # #                                                                     length_step = 0.21, 
+        # #                                                                     Scale_factor = 0.75, 
+        # #                                                                     axis_limits = [-4, 4, -4, 4])
+        
+        # # if not os.path.exists(Visualizer_instance.Output_path):
+        # #     os.makedirs(Visualizer_instance.Output_path)
+                
+        # if not os.path.isdir(Visualizer_instance.Output_path):
+        #     os.makedirs(Visualizer_instance.Output_path)    
+                
+        # Figure.savefig(Visualizer_instance.Output_path + "\\1_ISCO_B_{}_{}_{}.pdf".format(Visualizer_instance.Panel_A_context.B_field[0],
+        #                                                                                         Visualizer_instance.Panel_A_context.B_field[1],
+        #                                                                                         Visualizer_instance.Panel_A_context.B_field[2]), bbox_inches = 'tight',
+        #                                                                                         pad_inches = 0.15)
+        
     plt.show()

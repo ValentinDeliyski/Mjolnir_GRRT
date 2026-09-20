@@ -38,8 +38,6 @@ void static print_ASCII_art() {
 
 void static Allocate_Spacetime_Class(Simulation_Context_type* p_Sim_context) {
 
-    // These do not ever get "delete" called on them, because they need to exist for the entire duration of the program
-
     switch (p_Sim_context->p_Init_Conditions->Metric_parameters.e_Spacetime) {
 
     case Kerr:

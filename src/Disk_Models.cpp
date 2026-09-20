@@ -104,7 +104,7 @@ double Disk_model_type::get_disk_mag_pressure(const double density, const double
     const Metric_type s_Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Local_State_Vector);
     const double Metric_factor = s_Metric.Metric[e_t][e_phi] * s_Metric.Metric[e_t][e_phi] - s_Metric.Metric[e_t][e_t] * s_Metric.Metric[e_phi][e_phi];
 
-    return K * pow(Metric_factor, Gamma - 1) * pow(geometric_density * enthalpy, Gamma);
+    return K * std::pow(Metric_factor, Gamma - 1) * std::pow(geometric_density * enthalpy, Gamma);
 
 }
 
