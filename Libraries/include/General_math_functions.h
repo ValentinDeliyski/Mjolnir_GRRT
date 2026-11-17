@@ -5,6 +5,7 @@
 #pragma once
 #define _USE_MATH_DEFINES
 #include "Enumerations.h"
+#include "Structs.h"
 #include <format>
 #include <cmath>
 #include <numbers>
@@ -63,11 +64,6 @@ double get_max_element(const double* const Vector, const int Element_number);
  *  @return The unsigned maximum by absolute value relative state error.
  */
 double get_max_relative_error(const double* const Error_state, const double* const Current_state);
-
-void interpolate_celestial_sphere_crossing(const double* const Current_State_Vector_Spherical,
-										   const double* const Old_State_Vector_Spherical,
-										   const double Celestial_Sphere_Raius,
-										   double* const Crossing_State_Spherical);
 
 /*! @brief Computes a simple Eucliduan dot product between two vectors with element numbers "Vector_size".
  *

@@ -636,7 +636,8 @@ void File_manager_class::write_simulation_metadata() {
         }
 
         *this->Output_File << "Celestial Sphere Crossing Theta [Rad],"
-                           << "Celestial Sphere Crossing Phi [Rad],";
+                           << "Celestial Sphere Crossing Phi [Rad],"
+                           << "Integration Status [-],";
 
     } else {
 
@@ -855,7 +856,11 @@ void File_manager_class::write_image_data_to_file(Results_type &s_Ray_results) {
 
     *this->Output_File << s_Ray_results.Celestial_sphere_crossing_coords[e_theta]
                        << ","
-                       << s_Ray_results.Celestial_sphere_crossing_coords[e_phi];
+                       << s_Ray_results.Celestial_sphere_crossing_coords[e_phi]
+                       << ","
+                       << static_cast<int>(s_Ray_results.e_Integration_status);
+
+
 
     *this->Output_File << '\n';
 

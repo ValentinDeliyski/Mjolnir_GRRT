@@ -8,14 +8,19 @@ if __name__ == "__main__":
     plt.rcParams['text.usetex'] = True
     plt.rcParams['text.latex.preamble'] = r'\usepackage{amsmath}'
 
-    for sim_run in ["a0.5_alpha0.5_dW0.5_mag1e1_sub",]:
+    for sim_run in [""]:
 
         for inc in [17]:
                 
+            Ehtim_parser_test = ehtim_Parser("C:\\Users\\Valur\\Documents\\Repos\\Mjolnir_GRRT\\Utilities\\Ehtim\\Ehtim_Output_Data\\a0.9_alpha0.75_dW0.7_mag1e1_sub_17_deg_1.6_scale_simple_1_tv_1_l1_0_fwhm_65_tot_flux_None_fov_mult_1.2\\Polarized_results_blur_full")
+            
+            print(Ehtim_parser_test.get_total_linear_polarization() * 100)
+            print(Ehtim_parser_test.get_net_linear_polarization() * 100)
+                     
             fig_title = rf""
                     
             EHT_Array           = ["2017"]
-            Sim_path            = f"C:/Users/Valur/Documents/Repos/Mjolnir_GRRT/Utilities/Numerical_metric_runs/Neutron_Stars/Config_I_80_deg_B_0.0_1.0_0.0_min_order_0_max_more_order_2/Numerical_results/"
+            Sim_path            = f"C:/Users/Valur/Documents/Repos/Mjolnir_GRRT/Utilities/Numerical_disk_runs/Paper_sims/a0.9_alpha0.75_dW0.7_mag1e1_sub_17_deg_1.6_scale/"
             Sim_Frequency_Bins  = ["230"] # In units of [GHz]
             
             Visualizer = Sim_Visualizer(Sim_path           = Sim_path, 
@@ -26,26 +31,28 @@ if __name__ == "__main__":
                                         Common_file_name   = "All_Segments_Results",
                                         Respect_folder_structure = False)
             
-            Figure_path = f"C:\\Users\\Valur\\Documents\\Repos\\Mjolnir_GRRT\\Utilities\\Numerical_disk_runs\\Figures\\{sim_run}\\M87_mass_{inc}_deg\\"
-                
-            for Radiation_Component in ["Pattern"]:
+            Figure_path = Sim_path
+                          
+            #["LP Fraction", "Stokes V","Faraday V Depth", "Faraday Q Depth", "Stokes I"]
+            
+            for Radiation_Component in ["LP Fraction", "Stokes V"]:
                 
                 if Radiation_Component == "Stokes I" or Radiation_Component == "LP Fraction":
-                    Colormap = "hot"
+                    Colormap = "magma"
                 else:
-                    Colormap = "seismic"
+                    Colormap = "bwr"
                     
-                Colormap = "hot"
                 Visualizer.plot_ray_tracer_results(Save_Figures        = False, 
                                                    Radiation_Component = Radiation_Component,
                                                    Custom_fig_title    = fig_title,
-                                                   Use_angular_coords  = False,
+                                                   Use_angular_coords  = True,
                                                    Obs_effective_distance = Visualizer.Units.M87_DISTANCE_GEOMETRICAL,
                                                    Add_Intensity_Slice = False,
                                                    Figure_Path = Figure_path,
                                                    Colormap_str = Colormap,
-                                                   Plot_polarization_ticks_from_Stokes = False,
-                                                   Export_data_for_Ehtim = False,
+                                                   Plot_polarization_ticks_from_Stokes = True,
+                                                   Export_data_for_Ehtim = True,
+                                                   Plot_surface_pattern = True,
                                                    Power = 10)
                 
             #     plt.close()

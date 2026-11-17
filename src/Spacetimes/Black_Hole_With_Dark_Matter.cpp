@@ -180,12 +180,16 @@ void Black_Hole_w_Dark_Matter_Halo_class::get_EOM(const double* const Global_Sta
 
 }
 
-bool Black_Hole_w_Dark_Matter_Halo_class::terminate_integration(const double* const State_vector) {
+Integration_status_enums Black_Hole_w_Dark_Matter_Halo_class::check_integration_status(const double* const State_vector) {
 
-    bool scatter     = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
-    bool hit_horizon = State_vector[e_r] - 2 * this->Mass < this->Min_distance_to_singular_point;
+    const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
+    const bool hit_horizon = State_vector[e_r] - 2 * this->Mass < this->Min_distance_to_singular_point;
 
-    return scatter or hit_horizon;
+    if (scatter) { return Integration_status_enums::e_Scattered; }
+
+    if (hit_horizon) { return Integration_status_enums::e_Hit_object; }
+
+    return Integration_status_enums::e_Integration_ongoing;
 
 };
 
@@ -246,5 +250,11 @@ void Black_Hole_w_Dark_Matter_Halo_class::Convert_local_to_global_coords(const d
         throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_local_to_global_coords()!");
 
     }
+
+}
+
+double Black_Hole_w_Dark_Matter_Halo_class::get_surface_point(const double) const {
+
+    return 2.0 * this->Mass;
 
 }

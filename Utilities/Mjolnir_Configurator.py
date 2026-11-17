@@ -23,7 +23,7 @@ class NT_disk_params_class():
 
 class Numerical_disk_params_class():
     
-    __slots__ = ("Numerical_XML_path", "Spline_type")
+    __slots__ = ("Numerical_csv_path", "Spline_type")
 
 class Colab_test_1_disk_params_class():
     
@@ -79,23 +79,16 @@ class Geodesic_Integrator():
     __slots__ = ("init_stepsize",
                  "RK_abs_accuracy", 
                  "RK_rel_accuracy", 
-                 "ESDIRK54_abs_accuracy", 
-                 "ESDIRK54_rel_accuracy", 
                  "Step_controller_type",
                  "step_controller_safety_factor_1",
                  "step_controller_safety_factor_2",
                  "RK_PID_controller_I_gain",
                  "RK_PID_controller_P_gain",
                  "RK_PID_controller_D_gain",
-                 "ESDIRK54_PID_controller_I_gain",
-                 "ESDIRK54_PID_controller_P_gain",
-                 "ESDIRK54_PID_controller_D_gain",
                  "Max_rel_step_increase",
                  "Min_rel_step_increase",
                  "RK_Gustafsson_controller_k_1", 
                  "RK_Gustafsson_controller_k_2", 
-                 "ESDIRK54_Gustafsson_controller_k_1", 
-                 "ESDIRK54_Gustafsson_controller_k_2", 
                  "max_integration_count",
                  "max_affine_parameter",
                  "use_adaptive_step",
@@ -303,8 +296,6 @@ class Simulation_configurator:
     def _configure_geodesic_integrator_settings(self, Init_stepsize: dict[str, float | str] = {"Value": 1e-5, "Unit": "[M]"},
                                              RK_abs_accuracy: dict[str, float | str] = {"Value": 1e-13, "Unit": "[-]"},
                                              RK_rel_accuracy: dict[str, float | str] = {"Value": 1e-13, "Unit": "[-]"},
-                                             ESDIRK54_abs_accuracy: dict[str, float | str] = {"Value": 1e-6, "Unit": "[-]"},
-                                             ESDIRK54_rel_accuracy: dict[str, float | str] = {"Value": 1e-6, "Unit": "[-]"},
                                              Step_controller_type: dict[str, str] = {"Value": "Gustafsson", "Unit": "[-]"},
                                              Safety_factor_1: dict[str, float | str] = {"Value": 0.9, "Unit": "[-]"},
                                              Safety_factor_2: dict[str, float | str] = {"Value": 1e-35, "Unit": "[-]"},
@@ -315,20 +306,15 @@ class Simulation_configurator:
                                              RK_Step_controller_D_gain: dict[str, float | str] = {"Value": 0.1 / 7, "Unit": "[-]"},
                                              RK_Gustafsson_controller_k_1: dict[str, float | str] = {"Value": 0.367 / 8, "Unit": "[-]"},
                                              RK_Gustafsson_controller_k_2: dict[str, float | str] = {"Value": 0.268 / 8, "Unit": "[-]"},
-                                             ESDIRK54_Step_controller_I_gain: dict[str, float | str] = {"Value": 0.58 / 5, "Unit": "[-]"},
-                                             ESDIRK54_Step_controller_P_gain: dict[str, float | str] = {"Value": 0.21 / 5, "Unit": "[-]"},
-                                             ESDIRK54_Step_controller_D_gain: dict[str, float | str] = {"Value": 0.1 / 5, "Unit": "[-]"},
-                                             ESDIRK54_Gustafsson_controller_k_1: dict[str, float | str] = {"Value": 0.367 / 5, "Unit": "[-]"},
-                                             ESDIRK54_Gustafsson_controller_k_2: dict[str, float | str] = {"Value": 0.268 / 5, "Unit": "[-]"},
-                                             Max_integration_count: dict[str, float | str] = {"Value": 1e6, "Unit": "[-]"},
+                                             Max_integration_count: dict[str, float | str] = {"Value": 1e5, "Unit": "[-]"},
                                              max_affine_parameter: dict[str, float | str] = {"Value": 1e6, "Unit": "[M]"},
                                              use_adaptive_step: dict[str, int | str] = {"Value": 1, "Unit": "[M]"},
                                              max_upper_stepsize: dict[str, float | str] = {"Value": 100, "Unit": "[M]"},
-                                             min_upper_stepsize: dict[str, float | str] = {"Value": 95, "Unit": "[M]"},
+                                             min_upper_stepsize: dict[str, float | str] = {"Value": 1, "Unit": "[M]"},
                                              max_step_b_coeff: dict[str, float | str] = {"Value": 0.004, "Unit": "[-]"},
                                              dist_at_min_upper_stepsize: dict[str, float | str] = {"Value": 15, "Unit": "[M]"},
                                              Integrator_type: dict[str, str] = {"Value": "RK78_DP", "Unit": "[-]"},
-                                             Max_step_in_emission_medium: dict[str, float | str] = {"Value": 100, "Unit": "[-]"},
+                                             Max_step_in_emission_medium: dict[str, float | str] = {"Value": 0.1, "Unit": "[-]"},
                                              Propagate_optical_depth:  dict[str, int | str] = {"Value": 1, "Unit": "[-]"},):
 
         self.geodesic_integrator = Geodesic_Integrator()
@@ -336,8 +322,6 @@ class Simulation_configurator:
         self.geodesic_integrator.init_stepsize = Init_stepsize
         self.geodesic_integrator.RK_abs_accuracy = RK_abs_accuracy
         self.geodesic_integrator.RK_rel_accuracy = RK_rel_accuracy
-        self.geodesic_integrator.ESDIRK54_abs_accuracy = ESDIRK54_abs_accuracy
-        self.geodesic_integrator.ESDIRK54_rel_accuracy = ESDIRK54_rel_accuracy
         self.geodesic_integrator.Step_controller_type = Step_controller_type
         self.geodesic_integrator.step_controller_safety_factor_1 = Safety_factor_1
         self.geodesic_integrator.step_controller_safety_factor_2 = Safety_factor_2
@@ -348,12 +332,6 @@ class Simulation_configurator:
         self.geodesic_integrator.RK_PID_controller_D_gain = RK_Step_controller_D_gain
         self.geodesic_integrator.RK_Gustafsson_controller_k_1 = RK_Gustafsson_controller_k_1
         self.geodesic_integrator.RK_Gustafsson_controller_k_2 = RK_Gustafsson_controller_k_2
-        
-        self.geodesic_integrator.ESDIRK54_PID_controller_I_gain = ESDIRK54_Step_controller_I_gain
-        self.geodesic_integrator.ESDIRK54_PID_controller_P_gain = ESDIRK54_Step_controller_P_gain
-        self.geodesic_integrator.ESDIRK54_PID_controller_D_gain = ESDIRK54_Step_controller_D_gain
-        self.geodesic_integrator.ESDIRK54_Gustafsson_controller_k_1 = ESDIRK54_Gustafsson_controller_k_1
-        self.geodesic_integrator.ESDIRK54_Gustafsson_controller_k_2 = ESDIRK54_Gustafsson_controller_k_2
         
         self.geodesic_integrator.max_integration_count  = Max_integration_count
         self.geodesic_integrator.max_affine_parameter = max_affine_parameter
@@ -540,7 +518,7 @@ class Simulation_configurator:
                                     Ang_momentum_below_ISCO: dict[str, float | str] = {"Value": 1, "Unit": "[M]"},
                                     Ang_momentum_exponent: dict[str, float | str] = {"Value": 1, "Unit": "[M]"},
                                     
-                                    Numerical_XML_path: str = "",
+                                    Numerical_csv_path: str = "",
                                     Numerical_spline_type: dict[str, str] = {"Value": "GSL_cubic", "Unit": "[-]"},):
         
         self.disk_model = Disk_model()
@@ -566,7 +544,7 @@ class Simulation_configurator:
         self.disk_model.NT_disk_params.Mag_field_geometry_phi   = Mag_field_geometry_phi
         
         self.disk_model.Numerical_disk_params = Numerical_disk_params_class()
-        self.disk_model.Numerical_disk_params.Numerical_XML_path = Numerical_XML_path
+        self.disk_model.Numerical_disk_params.Numerical_csv_path = Numerical_csv_path
         self.disk_model.Numerical_disk_params.Spline_type = Numerical_spline_type
         
         self.disk_model.Colab_test_1_disk_params = Colab_test_1_disk_params_class()
@@ -831,7 +809,7 @@ class Simulation_configurator:
                     for Disk_attrib_name in self.disk_model.Numerical_disk_params.__slots__:
                         Disk_attrib: dict[str, str | int | float] = getattr(self.disk_model.Numerical_disk_params, Disk_attrib_name)
                         
-                        if (Disk_attrib_name == "Numerical_XML_path"):
+                        if (Disk_attrib_name == "Numerical_csv_path"):
                             ET.SubElement(Numerical_disk_subelement, Disk_attrib_name).text = "{}".format(Disk_attrib)
                         else:
                             ET.SubElement(Numerical_disk_subelement, Disk_attrib_name, units = str(Disk_attrib["Unit"])).text = "{}".format(Disk_attrib["Value"])

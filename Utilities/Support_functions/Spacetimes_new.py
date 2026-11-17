@@ -321,6 +321,7 @@ class Kerr(Spacetime):
     def __init__(self, mass: float = 1, spin_param: float = 0) -> None:
         self.M = mass
         self.a = spin_param
+        self.r_h = self.M + sqrt(self.M**2 - self.a**2)
 
     def get_metric(self, r: float, theta: float) -> NDArray:
 

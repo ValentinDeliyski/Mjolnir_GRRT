@@ -12,7 +12,6 @@ private:
 
     static constexpr int RK54_size = 7;
     static constexpr int RK78_size = 13;
-    static constexpr int ESDIRK54_size = 7;
 
     /* ====================================================== The adaptive DP RK5(4) Butcher table ====================================================== */
 
@@ -83,23 +82,6 @@ private:
     const double RK78_DP_Coeff_sol_main[RK78_size]    = { 13451932. / 455176623, 0, 0, 0, 0, -808719846. / 976000145, 1757004468. / 5645159321, 656045339. / 265891186, -3867574721. / 1518517206, 465885868. / 322736535,   53011238. / 667516719,          2. / 45,            0 };
     const double RK78_DP_Coeff_sol_embeded[RK78_size] = { 14005451. / 335480064, 0, 0, 0, 0,  -59238493. / 1068277825, 181606767. / 758867731,  561292985. / 797845732, -1041891430. / 1371343529, 760417239. / 1151165299, 118820643. / 751138087, -528747749. / 2220607170, 1. / 4 };
 
-    /* =================================================== The adaptive ESDIRK54 Butcher table ==================================================== */
-
-    // The coefficients are from https://ntrs.nasa.gov/api/citations/20160005923/downloads/20160005923.pdf, table 25
-    const double ESDIRK54_Coeff_deriv[ESDIRK54_size][ESDIRK54_size] =
-    {
-        {                 0.,                                0.,                               0.,                              0.,                              0.,                              0.,                  0.},
-        {              23. / 125,                        23. / 125,                            0.,                              0.,                              0.,                              0.,                  0.},
-        {   -121529886477. / 3189120653983,   -121529886477. / 3189120653983,              23. / 125,                           0.,                              0.,                              0.,                  0.},
-        {    186345625210. / 8596203768457,    186345625210. / 8596203768457,   3681435451073. / 12579882114497,            23. / 125,                           0.,                              0.,                  0.},
-        {  -9898129553915. / 11630542248213  -9898129553915. / 11630542248213, 19565727496993. / 11159348038501, 2073446517052. / 4961027473423,             23. / 125,                           0.,                  0.},
-        { -39752543191591. / 7894275939720, -39752543191591. / 7894275939720,  52228808998390. / 5821762529307,  2756378382725. / 8748785577174, 17322065038796. / 10556643942083,            23. / 125,               0.},
-        {  -1319096626979. / 17356965168099  -1319096626979. / 17356965168099,  4356877330928. / 10268933656267,  922991294344. / 3350617878647,  4729382008034. / 14755765856909, -308199069217. / 5897303561678, 23. / 125}
-    };
-
-    const double ESDIRK54_Coeff_sol_main[ESDIRK54_size]    = {  -1319096626979. / 17356965168099,    -1319096626979. / 17356965168099,   4356877330928. / 10268933656267,   922991294344. / 3350617878647,    4729382008034. / 14755765856909,   -308199069217. / 5897303561678,               23. / 125 };
-    const double ESDIRK54_Coeff_sol_embeded[ESDIRK54_size] = { -12068858301481. / 111697653055985,  -12068858301481. / 111697653055985, 30204157393951. / 62440428688139, 26156819792768. / 110856972047457, 33531609809941. / 89326307438822, -18686091006953. / 578397443530870, 10582397456777. / 69011126173064 };
-
     bool Force_scatter;
 
     double Max_affine_param;
@@ -112,7 +94,6 @@ private:
 
     /* ------------- Integration termination flags ------------- */
 
-    bool Normal_termination_condition;
     bool Max_affine_param_reached;
     bool Max_integration_count_reached;
     bool Step_too_small;
@@ -135,40 +116,34 @@ private:
 
     std::unique_ptr<Step_controller_class> p_Step_controller;
 
-    /* ----------- Root finder environment variables ----------- */
-
-    RHS_wrapper_struct RHS_Wrapper_params;
-
-    gsl_vector* gsl_trial_State_Vector;
-    gsl_multiroot_fsolver* Root_finder;
-    gsl_multiroot_function Function_to_solve;
-
     /* --------------------------------- Internal functions --------------------------------- */
 
     Return_Values Run_NaN_checker(const double* const New_State, const double* const New_State_Embeded);
 
     void Run_Explicit_Runge_Kutta();
 
-    void Run_ESDIRK54();
-
-    void Check_integration_complete_status();
+    void Check_integration_status();
 
     void Update_ray_log(const double* const New_State_vector);
     void Update_optical_depth();
     void Update_debug_log();
 
-    const double get_dense_output(const double Param, const State_enums idx, bool Is_current_RHS_evaluated) const;
+    const double get_dense_output(const double Param, const State_enums idx) const;
+
+    bool get_constant_surface_crossing(const double Event_target, const int Event_idx, 
+                                       double* const Global_State_at_Event, double* const Local_State_at_Event);
+
+    bool get_interpolated_surface_crossing(double* const Global_State_at_Event, double* const Local_State_at_Event);
 
 public:
 
     Geodesic_Integrator_class(const Simulation_Context_type* const p_Sim_Context, Results_type &p_Ray_results);
-    ~Geodesic_Integrator_class();
 
     /* ------ This gets filled only in simulation mode 3 ----- */
     Adaptive_RK_Integrator_debug_type* RK_Integrator_debug_log;
 
     bool continue_integration;
-    bool integration_complete;
+    Integration_status_enums e_Integration_status;
     bool propagate_optical_depth;
 
     bool Locate_event(Event_detection_enums e_Event, double* const State_at_Event_Global, double* const State_at_Event_Local);
@@ -178,9 +153,6 @@ public:
 
     const double* const get_previous_State_Vector_global() const;
     const double* const get_previous_State_Vector_local() const;
-
-    /* -------------------- This gets called by the RHS wrapper in the ESDIRK54 routine -------------------- */
-    int get_implicit_method_system(const gsl_vector* State_Vector, void* Params, gsl_vector* System_to_solve);
 
     void Propagate_ray();
 

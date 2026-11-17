@@ -952,7 +952,7 @@
       <Filter>Header Files\gsl</Filter>
     </ClInclude>
     <ClInclude Include="Libraries\include\rapidcsv.h">
-      <Filter>Source Files\Math Library\Parsers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

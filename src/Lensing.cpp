@@ -73,7 +73,7 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
         /* We are inside the hotspot - we assume the dominant magnetic field here is whatever the local field of the spot is -
            a.e. inisde the hotspot, the disk magnetic field is "screened" by the spot. */
 
-        memcpy(Plasma_velocity_contravariant, p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_hotspot_velocity(false, State_Vector_Local), 4 * sizeof(double));
+        memcpy(Plasma_velocity_contravariant, p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_hotspot_velocity(State_Vector_Local), 4 * sizeof(double));
 
         p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_density_and_temperature(State_Vector_Local, &s_Hotspot_state);
         p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_magnetic_field(State_Vector_Local, &s_Metric, &s_Hotspot_state);
@@ -125,7 +125,11 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
 
     /* --- Perform checks on these coefficients, because for very low plasma densities they blow up --- */
 
-    if (isnan(N_coeff) or isinf(1.0 / N_coeff) or isnan(C_coeff)) { return ERROR; }
+    if (isnan(N_coeff) or isinf(1.0 / N_coeff) or isnan(C_coeff)) { 
+        
+        return ERROR; 
+    
+    }
 
     /* --- Raise / Lower indicies on the three main 4-vectors - this is needed for computing the final tetrad vector --- */
 
@@ -415,7 +419,10 @@ void Propagate_ray(const Simulation_Context_type* const p_Sim_Context, Results_t
 
     Ray_results.NT_Disk_found = false;
 
-    while (not Geodesic_Integrator.integration_complete) {
+    double State_at_event_global[e_Full_state_size]{};
+    double State_at_event_local[e_Full_state_size]{};
+
+    while (Integration_status_enums::e_Integration_ongoing == Geodesic_Integrator.e_Integration_status) {
 
         Geodesic_Integrator.Propagate_ray();
 
@@ -423,13 +430,10 @@ void Propagate_ray(const Simulation_Context_type* const p_Sim_Context, Results_t
 
             /* ======================================== Evaluate the thin disk models ======================================== */
 
-            double State_at_event_global[e_Full_state_size]{};
-            double State_at_event_local[e_Full_state_size]{};
-
             if (e_Novikov_Thorne == p_Sim_Context->p_Init_Conditions->Disk_params.e_Disk_model and 
                 Current_order >= p_Sim_Context->p_Init_Conditions->Min_order and 
                 Current_order <= p_Sim_Context->p_Init_Conditions->Max_order and
-                Geodesic_Integrator.Locate_event(Equatorial_crossing, State_at_event_global, State_at_event_local)) {
+                Geodesic_Integrator.Locate_event(e_Equatorial_crossing, State_at_event_global, State_at_event_local)) {
 
                 Evaluate_Equatorial_Disk(p_Sim_Context, Ray_results, State_at_event_global, State_at_event_local);
 
@@ -449,25 +453,22 @@ void Propagate_ray(const Simulation_Context_type* const p_Sim_Context, Results_t
     Ray_results.Ray_log_struct->Log_length = Ray_results.Ray_log_struct->Log_offset + 1;
     Ray_results.Metric_parameters = p_Sim_Context->p_Init_Conditions->Metric_parameters;
 
-    // This stupid check exists because of the wormhole. Otherwise it does not color in black the shadow region, 
-    // and I don't want to pass the global state into this function.
-    if (Geodesic_Integrator.get_current_State_Vector_global()[e_r] < 0) {
+    if (Integration_status_enums::e_Scattered == Geodesic_Integrator.e_Integration_status) {
 
-        interpolate_celestial_sphere_crossing(Geodesic_Integrator.get_current_State_Vector_local(),
-                                              Geodesic_Integrator.get_previous_State_Vector_local(),
-                                              1e100, 
-                                              Ray_results.Celestial_sphere_crossing_coords);
-
+        Geodesic_Integrator.Locate_event(Event_detection_enums::e_Celestial_Sphere_crossing,
+                                         Ray_results.Celestial_sphere_crossing_coords, 
+                                         State_at_event_local);
 
     }
-    else {
+    else if (Integration_status_enums::e_Hit_object == Geodesic_Integrator.e_Integration_status) {
 
-        interpolate_celestial_sphere_crossing(Geodesic_Integrator.get_current_State_Vector_local(),
-                                              Geodesic_Integrator.get_previous_State_Vector_local(),
-                                              p_Sim_Context->p_Init_Conditions->Metric_parameters.Scattering_radius,
-                                              Ray_results.Celestial_sphere_crossing_coords);
+        Geodesic_Integrator.Locate_event(Event_detection_enums::e_Object_surface_crossing,
+                                         Ray_results.Celestial_sphere_crossing_coords, 
+                                         State_at_event_local);
 
     }
+
+    Ray_results.e_Integration_status = Geodesic_Integrator.e_Integration_status;
 
     memcpy(Ray_results.Final_State_Vector, Geodesic_Integrator.get_current_State_Vector_global(), e_Full_state_size * sizeof(double));
 
@@ -477,7 +478,7 @@ void Propagate_ray(const Simulation_Context_type* const p_Sim_Context, Results_t
 
     /* =========== Integrate the radiative transfer equations forward along the ray for the RIAF models =========== */
 
-    if (e_Novikov_Thorne != p_Sim_Context->p_Init_Conditions->Disk_params.e_Disk_model) {
+    if (Disk_model_enums::e_Novikov_Thorne != p_Sim_Context->p_Init_Conditions->Disk_params.e_Disk_model) {
 
         Propagate_forward_emission(p_Sim_Context, Ray_results, N_theta_turning_points, N_equatorial_crossings);
 

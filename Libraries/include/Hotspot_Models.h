@@ -13,6 +13,7 @@ struct Hotspot_model_type {
     Hotspot_position_type Current_Position;
 
     double Current_Velocity[4];
+    bool Velocity_validity_flag;
 
     /* Holds all the model parameteres for hotspot. */
     Hotspot_model_parameters_type s_Hotspot_params;
@@ -33,7 +34,7 @@ struct Hotspot_model_type {
     double get_hotspot_profile(const Hotspot_profile_parameters_type* const p_Profile_parameters,
                                Profile_enums e_Profile_type) const;
 
-    double* get_hotspot_velocity(bool Eval_at_hotspot_center, const double* const Local_State_Vector);
+    double* get_hotspot_velocity(const double* const Local_State_Vector);
 
     void get_magnetic_field(const double* const Local_State_Vector,
                             const Metric_type* const p_Metric,

@@ -15,9 +15,11 @@ Hotspot_model_type::Hotspot_model_type(Simulation_Context_type* p_Sim_Context) {
     this->Current_Position.Inclination = this->s_Hotspot_params.Init_Position[e_theta];
     this->Current_Position.Azimuth = this->s_Hotspot_params.Init_Position[e_phi];
 
+    this->Velocity_validity_flag = true;
+
 }
 
-double* Hotspot_model_type::get_hotspot_velocity(bool Eval_at_hotspot_center, const double* const Local_State_Vector) {
+double* Hotspot_model_type::get_hotspot_velocity(const double* const Local_State_Vector) {
 
     double Hotspot_State_Vector[e_Dynamic_state_size]{};
 
@@ -25,25 +27,12 @@ double* Hotspot_model_type::get_hotspot_velocity(bool Eval_at_hotspot_center, co
     Hotspot_State_Vector[e_theta] = this->Current_Position.Inclination;
     Hotspot_State_Vector[e_phi] = this->Current_Position.Azimuth;
 
-    Metric_type s_Metric{};
-
-    if (Eval_at_hotspot_center) {
-
-        s_Metric = this->p_Spacetime->get_local_metric(Hotspot_State_Vector);
-
-    }
-    else {
-
-        s_Metric = this->p_Spacetime->get_local_metric(Local_State_Vector);
-
-    }
-
-    Metric_type s_dr_Metric = this->p_Spacetime->get_dr_local_metric(Hotspot_State_Vector);
-
+    Metric_type s_dr_Metric_center = this->p_Spacetime->get_dr_local_metric(Hotspot_State_Vector);
+    Metric_type s_Metric = this->p_Spacetime->get_local_metric(Local_State_Vector);
+    
     /* = References for the sake of readability = */
-
+    const auto& dr_gc = s_dr_Metric_center.Metric;
     const auto& g = s_Metric.Metric;
-    const auto& dr_g = s_dr_Metric.Metric;
 
     /* ========================================== */
 
@@ -53,25 +42,26 @@ double* Hotspot_model_type::get_hotspot_velocity(bool Eval_at_hotspot_center, co
 
     }
 
-    /* This is the angular velocity of a geodesic with zero a radial velocity component. */
-    const double Omega = (-dr_g[e_t][e_phi] + sqrt(dr_g[e_t][e_phi] * dr_g[e_t][e_phi] - dr_g[e_t][e_t] * dr_g[e_phi][e_phi])) / dr_g[e_phi][e_phi];
+    const double Omega = (-dr_gc[e_t][e_phi] + sqrt(dr_gc[e_t][e_phi] * dr_gc[e_t][e_phi] - dr_gc[e_t][e_t] * dr_gc[e_phi][e_phi])) / dr_gc[e_phi][e_phi];
     const double Normalization = g[e_t][e_t] + 2 * g[e_t][e_phi] * Omega + g[e_phi][e_phi] * Omega * Omega;
 
-    this->Current_Velocity[e_t]     = sqrt(-1.0 / Normalization);
-    this->Current_Velocity[e_r]     = 0.0;
-    this->Current_Velocity[e_theta] = 0.0;
-    this->Current_Velocity[e_phi]   = this->Current_Velocity[e_t] * Omega;
+    if (Normalization > 0) { 
+        
+        /* This means that no hotspot with an angular velocity omega can exist at the current ray point */
 
-    if (isnan(this->Current_Velocity[e_t]) or
-        isinf(this->Current_Velocity[e_t]) or
-        isnan(this->Current_Velocity[e_phi]) or
-        isinf(this->Current_Velocity[e_phi])) {
-
-        throw std::runtime_error("Invalid hotspot velocity!");
+        this->Velocity_validity_flag = false;
 
     }
+    else {
 
-    if (nullptr == this->Current_Velocity) { throw std::runtime_error("Hotspot velocity is a null pointer!"); }
+        this->Velocity_validity_flag = true;
+
+        this->Current_Velocity[e_t] = sqrt(-1.0 / Normalization);
+        this->Current_Velocity[e_r] = 0.0;
+        this->Current_Velocity[e_theta] = 0.0;
+        this->Current_Velocity[e_phi] = this->Current_Velocity[e_t] * Omega;
+
+    }
 
     return this->Current_Velocity;
 
@@ -83,7 +73,14 @@ Hotspot_position_type Hotspot_model_type::get_hotspot_position(const double* con
        so here I just get the velocity of the center. The call to get_hotspot_velocity() updates
        the velocity internally in the this->Current_Velocity variable. */
 
-    this->get_hotspot_velocity(true, Local_State_Vector);
+    double Hotspot_State_Vector[e_Dynamic_state_size] = { Local_State_Vector[e_t],
+                                                          this->Current_Position.Distance, 
+                                                          this->Current_Position.Inclination, 
+                                                          this->Current_Position.Azimuth };
+
+    this->get_hotspot_velocity(Hotspot_State_Vector);
+
+    if (false == this->Velocity_validity_flag) { return this->Current_Position; }
 
     const double Hotspot_ang_velocity = this->Current_Velocity[e_phi] / this->Current_Velocity[e_t];
 
@@ -134,16 +131,25 @@ void Hotspot_model_type::get_density_and_temperature(const double* const State_V
 
     Hotspot_position_type Hotspot_position = this->get_hotspot_position(State_Vector);
 
+    if (false == this->Velocity_validity_flag) {
+
+        p_Emission_medium_state->Density = 0;
+        p_Emission_medium_state->Temperature = 0;
+
+        return;
+
+    }
+
     const double& photon_r  = State_Vector[e_r];
     double sin_photon_theta = sin(State_Vector[e_theta]);
 
-    double x_photon = photon_r * sin_photon_theta * cos(State_Vector[e_phi]);
-    double y_photon = photon_r * sin_photon_theta * sin(State_Vector[e_phi]);
-    double z_photon = photon_r * cos(State_Vector[e_theta]);
+    const double x_photon = photon_r * sin_photon_theta * cos(State_Vector[e_phi]);
+    const double y_photon = photon_r * sin_photon_theta * sin(State_Vector[e_phi]);
+    const double z_photon = photon_r * cos(State_Vector[e_theta]);
 
-    double Distance_to_hotspot_center = sqrt((Hotspot_position.x - x_photon) * (Hotspot_position.x - x_photon)
-                                           + (Hotspot_position.y - y_photon) * (Hotspot_position.y - y_photon)
-                                           + (Hotspot_position.z - z_photon) * (Hotspot_position.z - z_photon));
+    const double Distance_to_hotspot_center = sqrt((Hotspot_position.x - x_photon) * (Hotspot_position.x - x_photon)
+                                                 + (Hotspot_position.y - y_photon) * (Hotspot_position.y - y_photon)
+                                                 + (Hotspot_position.z - z_photon) * (Hotspot_position.z - z_photon));
 
     Hotspot_profile_parameters_type Profile_prameters{};
 
@@ -212,15 +218,11 @@ void Hotspot_model_type::get_density_and_temperature(const double* const State_V
 
 bool Hotspot_model_type::is_inside_hotspot(const double* const State_Vector, Emission_medium_state_type* const Hotspot_State) {
 
-    if (!this->s_Hotspot_params.Enable_flag) {
-
-        return false;
-
-    }
+    if (!this->s_Hotspot_params.Enable_flag) {  return false; }
 
     this->get_density_and_temperature(State_Vector, Hotspot_State);
 
-    return (Hotspot_State->Density / this->s_Hotspot_params.Electron_density_scale > this->s_Hotspot_params.Threshold_relative_density);
+    return (Hotspot_State->Density / this->s_Hotspot_params.Electron_density_scale > this->s_Hotspot_params.Threshold_relative_density) and this->Velocity_validity_flag;
 
 }
 

@@ -69,6 +69,8 @@ Numerical_metric::Numerical_metric(const Metric_parameters_type* const p_Metric_
 
    if (Compactification_scheme_enums::e_NS_scheme == this->Parameters.e_Compactificaton_type) {
 
+       this->e_Surface_type = Object_surface_type_enums::e_Interpolant_r_theta;
+
        this->Spline_instance_Stellar_Surface = gsl_spline_alloc(gsl_interp_cspline, this->Parameters.Surface_grid_size);
 
        gsl_spline_init(this->Spline_instance_Stellar_Surface,
@@ -80,6 +82,7 @@ Numerical_metric::Numerical_metric(const Metric_parameters_type* const p_Metric_
    }
    else {
 
+       this->e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
        this->Spline_instance_Stellar_Surface = nullptr;
        this->Surface_interp_accelerator = nullptr;
 
@@ -356,20 +359,20 @@ Numerical_metric_potentials_type Numerical_metric::compute_metric_components_fro
 
         }
 
-        temp_Potentials_1.exp_2F_0 *= (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3);
-        temp_Potentials_1.exp_2F_1 *= (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3);
-        temp_Potentials_1.exp_2F_2 *= (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3);
-        temp_Potentials_1.W   *= (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_3);
+        temp_Potentials_1.exp_2F_0 *= (derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_2 * derivative_correction_factor_3);
+        temp_Potentials_1.exp_2F_1 *= (derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_2 * derivative_correction_factor_3);
+        temp_Potentials_1.exp_2F_2 *= (derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_2 * derivative_correction_factor_3);
+        temp_Potentials_1.W   *= (derivative_correction_factor_2 * derivative_correction_factor_3) * (derivative_correction_factor_2 * derivative_correction_factor_3);
 
-        temp_Potentials_2.exp_2F_0 *= derivative_correction_factor_1 * derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
-        temp_Potentials_2.exp_2F_1 *= derivative_correction_factor_1 * derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
-        temp_Potentials_2.exp_2F_2 *= derivative_correction_factor_1 * derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
-        temp_Potentials_2.W   *= derivative_correction_factor_1 * derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
+        temp_Potentials_2.exp_2F_0 *= derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
+        temp_Potentials_2.exp_2F_1 *= derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
+        temp_Potentials_2.exp_2F_2 *= derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
+        temp_Potentials_2.W   *= derivative_correction_factor_4 * derivative_correction_factor_3 * derivative_correction_factor_3;
 
-        temp_Potentials_3.exp_2F_0 *= derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_5;
-        temp_Potentials_3.exp_2F_1 *= derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_5;
-        temp_Potentials_3.exp_2F_2 *= derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_5;
-        temp_Potentials_3.W   *= derivative_correction_factor_1 * derivative_correction_factor_2 * derivative_correction_factor_5;
+        temp_Potentials_3.exp_2F_0 *= derivative_correction_factor_2 * derivative_correction_factor_5;
+        temp_Potentials_3.exp_2F_1 *= derivative_correction_factor_2 * derivative_correction_factor_5;
+        temp_Potentials_3.exp_2F_2 *= derivative_correction_factor_2 * derivative_correction_factor_5;
+        temp_Potentials_3.W   *= derivative_correction_factor_2 * derivative_correction_factor_5;
 
         Corrected_Potentials.exp_2F_0 = temp_Potentials_1.exp_2F_0 + temp_Potentials_2.exp_2F_0 + temp_Potentials_3.exp_2F_0;
         Corrected_Potentials.exp_2F_1 = temp_Potentials_1.exp_2F_1 + temp_Potentials_2.exp_2F_1 + temp_Potentials_3.exp_2F_1;
@@ -463,8 +466,6 @@ Metric_type Numerical_metric::get_dr_global_metric(const double* const Global_St
 
 Metric_type Numerical_metric::get_dr_local_metric(const double* const Local_State_Vector) const {
 
-    /* -------- The metric antatz is from https://arxiv.org/pdf/1501.04319. */
-
     /* -------------------------------------------------------------- Evaluate the metric potentials spline -------------------------------------------------------------- */
 
     Spline_arguments_type s_Spline_args{};
@@ -536,8 +537,6 @@ Metric_type Numerical_metric::get_dtheta_global_metric(const double* const Globa
 
 Metric_type Numerical_metric::get_dtheta_local_metric(const double* const Local_State_Vector) const {
 
-    /* -------- The metric antatz is from https://arxiv.org/pdf/1501.04319. */
-
     /* -------------------------------------------------------------- Evaluate the metric potentials spline -------------------------------------------------------------- */
 
     Spline_arguments_type s_Spline_args{};
@@ -601,8 +600,6 @@ Metric_type Numerical_metric::get_dtheta_local_metric(const double* const Local_
 }
 
 Metric_type Numerical_metric::get_d2r_local_metric(const double* const Local_State_Vector) const {
-
-    /* -------- The metric antatz is from https://arxiv.org/pdf/1501.04319. */
 
     /* -------------------------------------------------------------- Evaluate the metric potentials spline -------------------------------------------------------------- */
 
@@ -740,19 +737,28 @@ bool Numerical_metric::Inside_stellar_surface(const double* const State_vector) 
 
 }
 
-bool Numerical_metric::terminate_integration(const double* const State_vector) {
+Integration_status_enums Numerical_metric::check_integration_status(const double* const State_vector) {
 
     const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
 
-    const bool hit_horizon = std::fabs(State_vector[e_r] - this->Parameters.Horizon_radius) < this->Min_distance_to_singular_point;
+    if (scatter) { return Integration_status_enums::e_Scattered; }
 
+    bool hit_object = false;
+    
     if (Compactification_scheme_enums::e_NS_scheme == this->Parameters.e_Compactificaton_type) {
 
-        return scatter or this->Inside_stellar_surface(State_vector);
+        hit_object = this->Inside_stellar_surface(State_vector);
 
     }
+    else {
 
-    return scatter or hit_horizon;
+        hit_object = std::fabs(State_vector[e_r] - this->Parameters.Horizon_radius) < this->Min_distance_to_singular_point;
+
+    }
+    
+    if (hit_object) { return Integration_status_enums::e_Hit_object; }
+
+    return Integration_status_enums::e_Integration_ongoing;
 
 };
 
@@ -814,4 +820,18 @@ void Numerical_metric::Convert_local_to_global_coords(const double* const, const
 
     }
 
+}
+
+double Numerical_metric::get_surface_point(const double theta) const {
+
+    if (Compactification_scheme_enums::e_NS_scheme == this->Parameters.e_Compactificaton_type) {
+
+        return this->decompactify_radial_coordinate(gsl_spline_eval(this->Spline_instance_Stellar_Surface, fabs(cos(theta)), this->Surface_interp_accelerator));
+
+    }
+    else {
+
+        return this->Parameters.Horizon_radius;
+
+    }
 }

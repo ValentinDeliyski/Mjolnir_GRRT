@@ -364,7 +364,7 @@ void Emission_models_class::get_radiative_transfer_functions(const double* const
         Emission_medium_state.Temperature = Hotspot_state.Temperature;
         Emission_medium_state.Ensamble_type = this->p_Hotspot_Model->s_Hotspot_params.Ensamble_type;
 
-        memcpy(Emission_medium_state.Plasma_Velocity, this->p_Hotspot_Model->get_hotspot_velocity(false, Local_State_Vector), 4 * sizeof(double));
+        memcpy(Emission_medium_state.Plasma_Velocity, this->p_Hotspot_Model->get_hotspot_velocity(Local_State_Vector), 4 * sizeof(double));
         this->p_Hotspot_Model->get_magnetic_field(Local_State_Vector, &Metric, &Emission_medium_state);
 
         break;

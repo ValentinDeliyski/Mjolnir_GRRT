@@ -20,10 +20,14 @@ class Numerical_metric_parser_class():
                  Parse_BH_data: bool = True,
                  Downsampling_factor: int = 1) -> None:
         
+        self.RNS_slace_factor = 0.00012241451871365563
+        
         if Stellar_surface_path == None:
             self.Parse_surface_file = False
         else:
             self.Parse_surface_file = True
+        
+        self.Parse_BH_data = Parse_BH_data
         
         """ ====================== Initialize the arrays that hold the metric functions ====================== """
         
@@ -132,7 +136,7 @@ class Numerical_metric_parser_class():
                     F_0_block.append(exp(float(Line_contents[5]) + float(Line_contents[6])))
                     F_1_block.append(exp(2 * float(Line_contents[4])))
                     F_2_block.append(exp(float(Line_contents[5]) - float(Line_contents[6])))   
-                    W_block.append(float(Line_contents[7]))
+                    W_block.append(float(Line_contents[7]) * self.RNS_slace_factor)
   
         """ The metric is calculated only for theta values in the range [0, pi / 2]. We use the reflection symmetry of the problem to get the rest of the grid. """
         
@@ -235,7 +239,9 @@ class Numerical_metric_parser_class():
             raw_F_2_data = self.F_2.flatten()
             raw_W_data = self.W.flatten()
             
-            csvfile.write(f"# r_star = {self.stellar_radius}\n")
+            if not self.Parse_BH_data:
+                csvfile.write(f"# r_star = {self.stellar_radius}\n")
+                
             csvfile.write(f"# x_grid_size = {self.GRID_R_SIZE}\n")
             csvfile.write(f"# max_x = {raw_x_data.max()}\n")
             csvfile.write(f"# min_x = {raw_x_data.min()}\n")
@@ -263,28 +269,28 @@ class Numerical_metric_parser_class():
                 
 if __name__ == "__main__":
     
-    Numerical_metric_parser = Numerical_metric_parser_class(Numerical_metric_path = "Numerical_metrics/Neutron_Stars/model_2D_ValioDel_0.1rad_ms.dat", 
-                                                            Stellar_surface_path = "Numerical_metrics/Neutron_Stars/surface_0.1_rad_ms.dat", 
-                                                            Grid_R_size = 601, 
-                                                            Grid_Theta_size = 301,
-                                                            Parse_BH_data = False,
+    Numerical_metric_parser = Numerical_metric_parser_class(Numerical_metric_path = "Numerical_metrics/BH_w_Synchronized_hair/Zero_curvature/rh=0.2_om=0.895538415462029_h0=0.0154793323527768.dat", 
+                                                            Stellar_surface_path = None, 
+                                                            Grid_R_size = 251, 
+                                                            Grid_Theta_size = 30,
+                                                            Parse_BH_data = True,
                                                             Parse_scalar_field = False,
                                                             Downsampling_factor = 1) 
     
     x_coord, theta_coord, F_0, F_1, F_2, W, Scalar_field, x_coord_surface, mu_coord_surface = Numerical_metric_parser.get_parsed_results()
     
-    x_test = array(Numerical_metric_parser.x_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
-    theta_test = array(Numerical_metric_parser.theta_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
-    W_test = array(Numerical_metric_parser.W_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
-    F_1_test = array(Numerical_metric_parser.F_1_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
+    # x_test = array(Numerical_metric_parser.x_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
+    # theta_test = array(Numerical_metric_parser.theta_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
+    # W_test = array(Numerical_metric_parser.W_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
+    # F_1_test = array(Numerical_metric_parser.F_1_test).reshape(Numerical_metric_parser.GRID_R_SIZE, Numerical_metric_parser.GRID_THETA_SIZE).T
     
-    Numerical_metric_parser.export_metric_data_to_csv("Neutron_star")
-    Numerical_metric_parser.export_surface_data_to_csv("Neutron_star")
+    Numerical_metric_parser.export_metric_data_to_csv("Galin_zero_curvature_config_V")
+    # Numerical_metric_parser.export_surface_data_to_csv("Neutron_star")
     
-    plt.plot(x_coord_surface * sqrt(1 - mu_coord_surface**2), x_coord_surface * mu_coord_surface)
-    plt.xlim([0, 0.55])
-    plt.ylim([0, 0.55])
-    plt.show()
+    # plt.plot(x_coord_surface * sqrt(1 - mu_coord_surface**2), x_coord_surface * mu_coord_surface)
+    # plt.xlim([0, 0.55])
+    # plt.ylim([0, 0.55])
+    # plt.show()
         
     # F_0_spline_instance = Surface_Cubic_B_spline(x_grid = theta_coord, 
     #                                              y_grid = x_coord, 

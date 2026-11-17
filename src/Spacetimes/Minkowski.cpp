@@ -131,9 +131,13 @@ void Minkowski_class::get_EOM(const double* const State_vector, double* const De
 
 }
 
-bool Minkowski_class::terminate_integration(const double* const State_vector) {
+Integration_status_enums Minkowski_class::check_integration_status(const double* const State_vector) {
 
-    return State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
+    const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
+ 
+    if (scatter) { return Integration_status_enums::e_Scattered; }
+
+    return Integration_status_enums::e_Integration_ongoing;
 
 };
 
@@ -194,5 +198,11 @@ void Minkowski_class::Convert_local_to_global_coords(const double* const, const 
         throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_local_to_global_coords()!");
 
     }
+
+}
+
+double Minkowski_class::get_surface_point(const double) const {
+
+    return 0.0;
 
 }

@@ -91,12 +91,6 @@ double get_4vec_dot_product(const double* const Vector_1, const double* const Ve
 
     return dot_procut;
 
-
-
-
-
-
-
 }
 
 double get_real_4vec_norm(const double* const Vector, const double Metric[4][4], Tensor_type_enums Vector_type) {
@@ -276,7 +270,7 @@ void get_intitial_conditions_from_angles(std::shared_ptr<Initial_conditions_type
     ksi = sqrt(metric[e_phi][e_phi] / g2);
     gamma = -metric[e_t][e_phi] / metric[e_phi][e_phi] * ksi;
 
-    L_z = sqrt(metric[3][3]) * sin(H_angle + 2 * M_PI) * cos(V_angle);
+    L_z = sqrt(metric[3][3]) * sin(H_angle + 2 * std::numbers::pi) * cos(V_angle);
     E = (1 + gamma * L_z) / ksi;
 
     p_Initial_Conditions->Init_Momentum[e_t]     = -1;
@@ -363,7 +357,7 @@ bool Check_for_theta_turning_point(const double* const State_Vector, const doubl
 
 bool Check_for_equatorial_crossing(const double* const State_Vector, const double* const Old_State) {
 
-    return (State_Vector[e_theta] - M_PI_2) * (Old_State[e_theta] - M_PI_2) < 0;
+    return (State_Vector[e_theta] - std::numbers::pi / 2) * (Old_State[e_theta] - std::numbers::pi / 2) < 0;
 
 }
 
@@ -373,7 +367,7 @@ int compute_image_order(const int N_theta_turning_points, const int N_equatorial
 
     int order = N_theta_turning_points;
 
-    if (p_Initial_Conditions->Observer_params.inclination > M_PI_2) {
+    if (p_Initial_Conditions->Observer_params.inclination > std::numbers::pi / 2) {
 
         order -= bool(p_Initial_Conditions->Init_Momentum[e_theta] < 0);
 

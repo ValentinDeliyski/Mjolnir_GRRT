@@ -904,7 +904,7 @@ void Emission_Integrator_class::Run_Analytic_Stokes_Vector_Propagator(const doub
 
         /* ======================== Faraday conversion is negligable ======================== */
 
-        if (!isinf(1 / Polarized_abs_coeff) and !isnan(1 / Polarized_abs_coeff)) {
+        if (!isinf(1 / Polarized_abs_coeff) and !isnan(1 / Polarized_abs_coeff) and Polarized_abs_coeff > Constants::thresholds::min_pol_abs_coeff) {
 
             /* ------------------ Run the polarized emission / absorbtion propagator ------------------ */
             this->__Run_Analytic_No_Faraday_conversion_propagator(CGS_Step, &Total_Transfer_Functions);

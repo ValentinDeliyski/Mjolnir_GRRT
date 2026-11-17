@@ -16,6 +16,8 @@ class Spacetime_Base_Class {
 
 public:
 
+    Object_surface_type_enums e_Surface_type;
+
     /* --------------------------------------------------- Metric and its derivatives --------------------------------------------------- */
 
     virtual Metric_type get_local_metric(const double* const) const  { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_local_metric!"); };
@@ -38,13 +40,13 @@ public:
 
     /* ---------------------------------------------- Integration Termination Conditions ----------------------------------------------- */
 
-    virtual bool terminate_integration(const double* const) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in terminate_integration!"); };
+    virtual Integration_status_enums check_integration_status(const double* const) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in terminate_integration!"); };
 
     virtual void Convert_global_to_local_coords(const double* const, const double* const, double*, Coord_conversion_enums) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in Convert_global_to_local_coords!"); };
 
     virtual void Convert_local_to_global_coords(const double* const, const double* const, double*, Coord_conversion_enums) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in Convert_global_to_local_coords!"); };
 
-    virtual double get_object_characteristic_size() const { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_object_characteristic_size!"); };
+    virtual double get_surface_point(const double) const { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_object_characteristic_size!"); };
 
 };
 
@@ -59,6 +61,8 @@ private:
     double Min_distance_to_singular_point;
 
 public:
+
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
     Kerr_class(const Metric_parameters_type* const Metric_Parameters);
 
@@ -79,13 +83,13 @@ public:
 
     /* Integration Termination Conditions */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-    double get_object_characteristic_size() const override;
+    double get_surface_point(const double) const override;
 
 };
 
@@ -116,11 +120,13 @@ public:
 
     /* Integration Termination Conditions */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
 
 };
 
@@ -142,6 +148,8 @@ private:
     double Min_distance_to_throat;
 
 public:
+    
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
     Wormhole_class(const Metric_parameters_type* const p_Metric_Parameters);
 
@@ -162,11 +170,13 @@ public:
 
     /* Integration Termination Conditions */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Global, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
 
 };
 
@@ -182,6 +192,8 @@ private:
     double Horizon_radius;
 
 public:
+
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
     RBH_class(const Metric_parameters_type* const p_Metric_Parameters);
 
@@ -202,11 +214,13 @@ public:
 
     /* Integration Termination Conditions */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
 
 };
 
@@ -225,6 +239,8 @@ private:
     double Horizon_radius;
 
 public:
+
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
     JNW_class(const Metric_parameters_type* const p_Metric_Parameters);
 
@@ -245,11 +261,13 @@ public:
 
     /* Integration Termination Conditions */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
 
 };
 
@@ -265,6 +283,8 @@ private:
     double Horizon_radius;
 
 public:
+
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
     Gauss_Bonnet_class(const Metric_parameters_type* const p_Metric_Parameters);
 
@@ -285,11 +305,13 @@ public:
 
     /* Integration Termination Conditions */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
 
 };
 
@@ -305,6 +327,8 @@ private:
     double Min_distance_to_singular_point;
 
 public:
+
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
     Black_Hole_w_Dark_Matter_Halo_class(const Metric_parameters_type* const p_Metric_Parameters);
 
@@ -324,11 +348,13 @@ public:
 
     /* Integration Termination Conditions */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
 
 };
 
@@ -364,6 +390,8 @@ private:
 
 public:
 
+    Object_surface_type_enums e_Surface_type;
+
     Numerical_metric(const Metric_parameters_type* const p_Metric_Parameters);
     ~Numerical_metric();
 
@@ -384,11 +412,13 @@ public:
 
     /* ---------------------------------------------- Integration Termination Conditions ----------------------------------------------- */
 
-    bool terminate_integration(const double* const State_vector) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
     void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
     void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double theta) const;
 
 };
 

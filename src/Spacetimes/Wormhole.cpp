@@ -308,7 +308,7 @@ void Wormhole_class::get_EOM(const double* const State_Vector, double* const Der
 
 }
 
-bool Wormhole_class::terminate_integration(const double* const State_vector) {
+Integration_status_enums Wormhole_class::check_integration_status(const double* const State_vector) {
 
     const double Scatter_radius_global_coords = sqrt(this->Scattering_radius * this->Scattering_radius - this->R_Throat * this->R_Throat);
 
@@ -316,15 +316,12 @@ bool Wormhole_class::terminate_integration(const double* const State_vector) {
     const bool scatter_other_side = State_vector[e_r] < -Scatter_radius_global_coords;
     const bool stop_at_throat     = State_vector[e_r] < this->Min_distance_to_throat;
 
-    if (this->Stop_at_Throat) {
+    if (scatter or (scatter_other_side and not this->Stop_at_Throat)) {  return Integration_status_enums::e_Scattered; }
 
-        return scatter or stop_at_throat;
-    }
-    else {
+    if (this->Stop_at_Throat and stop_at_throat) { return Integration_status_enums::e_Hit_object; }
 
-        return scatter or scatter_other_side;
+    return Integration_status_enums::e_Integration_ongoing;
 
-    }
 }
 
 void Wormhole_class::Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) {
@@ -391,5 +388,11 @@ void Wormhole_class::Convert_local_to_global_coords(const double* const State_Ve
         throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_global_to_local_coords()!");
 
     }
+
+}
+
+double Wormhole_class::get_surface_point(const double) const {
+
+    return this->R_Throat;
 
 }

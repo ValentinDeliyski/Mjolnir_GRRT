@@ -12,11 +12,16 @@ struct Numerical_disk_params_type {
 	double Mag_pressure_Polytrope_coeff;
 	double Mag_pressure_Polytrope_index;
 
-	size_t Z_coord_grid_size;
-	size_t R_coord_grid_size;
+	size_t theta_grid_size;
+	size_t r_grid_size;
 
-	/* NOTE: The "z" coordinate grid is in reallity z / r = cos(theta) */
-	std::shared_ptr<double[]> Z_coord_grid;
+	double theta_min;
+	double theta_max;
+
+	double r_min;
+	double r_max;
+
+	std::shared_ptr<double[]> Theta_coord_grid;
 	std::shared_ptr<double[]> R_coord_grid;
 
 	std::shared_ptr<double[]> Density_data;

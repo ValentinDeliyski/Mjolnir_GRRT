@@ -92,7 +92,6 @@ void Emission_models_class::get_thermal_synchrotron_Faraday_fit_functions(const 
                      + (0.011 * common_exp_term - 0.003135 * p_Transfer_args->cbrt_X * p_Transfer_args->X)
                      * 0.5 * (1 + tanh(10 * log(0.6648 / p_Transfer_args->sqrt_X)));
 
-    // TODO: This term blows up the raditive transfer for large X. Figure out how to fix it
     double const delta_J_5 = 0.4379 * log(1 + 1.3414 / p_Transfer_args->X_to_0_p_7515);
 
     Faraday_functions[Q] = f_m * p_Transfer_args->sin_pitch_angle * p_Transfer_args->sin_pitch_angle * (K1_Bessel / K2_Bessel + 6 * p_Transfer_args->T_electron_dim);
@@ -351,8 +350,8 @@ void Emission_models_class::get_phenomenological_synchrotron_fit_functions(const
     const double& emission_coeff     = this->s_Emission_params.Phenomenological_emission_coeff;
     const double& abs_coeff          = this->s_Emission_params.Phenomenological_absorbtion_coeff;
 
-    p_Transfer_functions->Emission_functions[I] = (emission_coeff / this->p_Disk_Model->s_Disk_params.Max_disk_density / common_factor_emission) * pow(p_Transfer_args->redshift, emission_power_law);
+    p_Transfer_functions->Emission_functions[I] = (emission_coeff / this->p_Disk_Model->s_Disk_params.Disk_central_density / common_factor_emission) * pow(p_Transfer_args->redshift, emission_power_law);
 
-    p_Transfer_functions->Absorbtion_functions[I] = (abs_coeff * emission_coeff / this->p_Disk_Model->s_Disk_params.Max_disk_density / common_factor_absorbtion) * pow(p_Transfer_args->redshift, source_f_power_law + emission_power_law);
+    p_Transfer_functions->Absorbtion_functions[I] = (abs_coeff * emission_coeff / this->p_Disk_Model->s_Disk_params.Disk_central_density / common_factor_absorbtion) * pow(p_Transfer_args->redshift, source_f_power_law + emission_power_law);
 
 }

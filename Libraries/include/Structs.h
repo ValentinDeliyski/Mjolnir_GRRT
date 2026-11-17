@@ -89,7 +89,7 @@ struct Disk_model_parameters_type {
     /*! @brief Specifies the relative density at which we start evaluating the emission of the disk. */
     double Threshold_relative_density{};
 
-    double Max_disk_density{};
+    double Disk_central_density{};
 
     /* ========= The disk profile parameters ========= */
 
@@ -354,22 +354,6 @@ struct Spline_arguments_type {
 
 };
 
-struct Delta_coeffs_type {
-
-    double a_coeff{};
-
-    double b_coeff{};
-
-    double c_coeff{};
-
-    double d_coeff{};
-
-    double e_coeff{};
-
-    double f_coeff{};
-
-};
-
 struct Metric_parameters_type {
 
     /*! @brief Enum that specifies the active spacetime. */
@@ -574,21 +558,6 @@ struct Step_Controller_parameters_type {
     /*! @brief The k2 gain of the Gustafsson controller for the explicit Runge-Kutta integrator. */
     double RK_Gustafsson_k2{};
 
-    /*! @brief The integral gain of the PID controller for the ESDIRK54 integrator. */
-    double ESDIRK54_PID_gain_I{};
-
-    /*! @brief The proportional gain of the PID controller for the ESDIRK54 integrator. */
-    double ESDIRK54_PID_gain_P{};
-
-    /*! @brief The derivative gain of the PID controller for the ESDIRK54 integrator. */
-    double ESDIRK54_PID_gain_D{};
-
-    /*! @brief The k1 gain of the Gustafsson controller for the ESDIRK54 integrator. */
-    double ESDIRK54_Gustafsson_k1{};
-
-    /*! @brief The k2 gain of the Gustafsson controller for the ESDIRK54 integrator. */
-    double ESDIRK54_Gustafsson_k2{};
-
     /*! @brief The maximum allowed relative step increase. */
     double Max_rel_step_increase{};
 
@@ -621,12 +590,6 @@ struct Step_Controller_parameters_type {
     /*! @brief The adaptive explicit Kunge-Kutta integrator relative error threshold parameter. */
     double RK_rel_accuracy{};
 
-    /*! @brief The adaptive ESDIRK5(4) absolute error threshold parameter. */
-    double ESDIRK54_abs_accuracy{};
-
-    /*! @brief The adaptive ESDIRK5(4) relative error threshold parameter. */
-    double ESDIRK54_rel_accuracy{};
-
     double Dist_to_Observer{};
 
     double Dist_at_min_upper_stepsize{};
@@ -654,8 +617,8 @@ struct Integrator_parameters_type {
     /*! @brief Enum that selects which radiative transfer integrator to use. */
     Integrator_enums e_Parallel_transport_integrator{};
 
-    /*! @brief Enum that selects which geodesic integrator to use by default. When that one fails to integrate a given geodesic, we switch to ESDIRK54. */
-    Integrator_enums e_Default_geodesic_integrator{};
+    /*! @brief Enum that selects which geodesic integrator to use. */
+    Integrator_enums e_Active_geodesic_integrator{};
 
     bool Propagate_optical_depth;
 
@@ -667,15 +630,9 @@ struct von_Zeipel_cylinder_condition_wrapper_struct {
 
     Metric_type Metric{};
 
-};
+    double r_0_offset[10];
 
-struct RHS_wrapper_struct {
-
-    /*! @brief Pointer to the inegrator class instance. This exists so I can call member functions from the RHS wrapper in the run_ESDIRK54 function.  */
-    Geodesic_Integrator_class* Integrator{};
-
-    /*! @brief Pointer to the current iteration number. This is the gsl way of passing parameters to functions.  */
-    void* p_Iteration_number{};
+    int n_roots_discarded;
 
 };
 
@@ -920,7 +877,7 @@ struct Results_type {
     double Thin_Disk_State_Vector[e_Dynamic_state_size]{};
 
     /*! @brief Array that holds the phi and theta coordinates of the ray when it reaches the scattering radius. */
-    double Celestial_sphere_crossing_coords[4]{};
+    double Celestial_sphere_crossing_coords[e_Full_state_size]{};
 
     /*! @brief Boolean that keeps track weather the Novikov-Thorne disk was found by the ray (going from the observer backwards).
         This exists so the disk image orders overlap correctly in the final image. */
@@ -946,6 +903,8 @@ struct Results_type {
     /*! @brief Array that holds the coordinates of the image on the observer plane.
         NOTE: These get affected by the cam_rotation_angle parameter of the observer. */
     double Image_Coords[2]{};
+
+    Integration_status_enums e_Integration_status;
     
 };
 

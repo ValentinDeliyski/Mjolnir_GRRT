@@ -15,7 +15,7 @@ public:
      *      2) Gustafsson controller
      *
      */
-    void update_step(Integrator_enums e_Active_integrator, const double r, const bool Is_inside_emission_medium);
+    void update_step(const double r, const bool Is_inside_emission_medium);
 
     double get_max_step(const double r) const;
 
@@ -25,27 +25,12 @@ public:
         this->sec_prev_err = this->prev_err;
         this->prev_err = this->current_err;
 
-        double Abs_tol{}, Rel_tol{};
+        const double& Abs_tol = this->Parameters.RK_abs_accuracy;
+        const double& Rel_tol = this->Parameters.RK_rel_accuracy;
 
         if (e_Active_integrator >= Radiative_only_integrators) {
 
             throw std::runtime_error("Wrong active integrator in Step_controller_class::update_state_errors()!");
-
-        }
-
-        switch (e_Active_integrator) {
-
-        default:
-
-            Abs_tol = this->Parameters.RK_abs_accuracy;
-            Rel_tol = this->Parameters.RK_rel_accuracy;
-
-            break;
-
-        case ESDIRK54:
-
-            Abs_tol = this->Parameters.ESDIRK54_abs_accuracy;
-            Rel_tol = this->Parameters.ESDIRK54_rel_accuracy;
 
         }
 

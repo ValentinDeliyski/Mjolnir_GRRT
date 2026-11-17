@@ -259,6 +259,181 @@ Return_Values static parse_hotspot_params(tinyxml2::XMLElement* Hotspot_element,
 
 }
 
+Return_Values static parse_numerical_disk_csv(std::string CSV_path, Disk_model_parameters_type* Disk_params) {
+
+    std::optional<int> Radial_grid_size;
+    std::optional<double> Radial_grid_min;
+    std::optional<double> Radial_grid_max;
+
+    std::optional<int> Theta_grid_size;
+    std::optional<double> Theta_grid_min;
+    std::optional<double> Theta_grid_max;
+
+    std::optional<double> K_rho;
+    std::optional<double> K_mag;
+    std::optional<double> Gamma_rho;
+    std::optional<double> Gamma_mag;
+
+    std::optional<double> rho_c;
+
+    std::ifstream file(CSV_path);
+    if (!file.is_open()) { throw std::runtime_error("Mjolnir ERROR: Could not open CSV file at path: " + CSV_path); }
+
+    std::string line;
+    while (std::getline(file, line)) {
+
+        if (line.empty() || line[0] != '#') { break; }
+
+        try {
+
+            if (size_t pos_x = line.find("r_grid_size = "); pos_x != std::string::npos) {
+
+                Radial_grid_size = std::stoi(line.substr(pos_x + sizeof("r_grid_size = ") - 1));
+
+            }
+            else if (size_t pos_x_min = line.find("r_min = "); pos_x_min != std::string::npos) {
+
+                Radial_grid_min = std::stod(line.substr(pos_x_min + sizeof("r_min = ") - 1));
+
+            }
+            else if (size_t pos_x_max = line.find("r_max = "); pos_x_max != std::string::npos) {
+
+                Radial_grid_max = std::stod(line.substr(pos_x_max + sizeof("r_max = ") - 1));
+
+            }
+            else if (size_t pos_theta = line.find("theta_grid_size = "); pos_theta != std::string::npos) {
+
+                Theta_grid_size = std::stoi(line.substr(pos_theta + sizeof("theta_grid_size = ") - 1));
+
+            }
+            else if (size_t pos_theta_min = line.find("theta_min = "); pos_theta_min != std::string::npos) {
+
+                Theta_grid_min = std::stod(line.substr(pos_theta_min + sizeof("theta_min = ") - 1));
+
+            }
+            else if (size_t pos_theta_max = line.find("theta_max = "); pos_theta_max != std::string::npos) {
+
+                Theta_grid_max = std::stod(line.substr(pos_theta_max + sizeof("theta_max = ") - 1));
+
+            }
+            else if (size_t pos_K_rho = line.find("K_rho = "); pos_K_rho != std::string::npos) {
+
+                K_rho = std::stod(line.substr(pos_K_rho + sizeof("K_rho = ") - 1));
+
+            }
+            else if (size_t pos_K_mag = line.find("K_mag = "); pos_K_mag != std::string::npos) {
+
+                K_mag = std::stod(line.substr(pos_K_mag + sizeof("K_mag = ") - 1));
+
+            }
+            else if (size_t pos_Gamma_rho = line.find("Gamma_rho = "); pos_Gamma_rho != std::string::npos) {
+
+                Gamma_rho = std::stod(line.substr(pos_Gamma_rho + sizeof("Gamma_rho = ") - 1));
+
+            }
+            else if (size_t pos_Gamma_mag = line.find("Gamma_mag = "); pos_Gamma_mag != std::string::npos) {
+
+                Gamma_mag = std::stod(line.substr(pos_Gamma_mag + sizeof("Gamma_mag = ") - 1));
+
+            }
+            else if (size_t pos_rho_c = line.find("rho_c = "); pos_rho_c != std::string::npos) {
+
+                rho_c = std::stod(line.substr(pos_rho_c + sizeof("rho_c = ") - 1));
+
+            }
+        }
+        catch (const std::exception& error) {
+
+            throw std::runtime_error("Failed to convert grid size in header: \"" + line + "\". Cause: " + error.what());
+
+        }
+    }
+
+    file.close();
+
+    /* This part is the actual validation that the above code found and parsed to integers the grid sizes. */
+    if (!Radial_grid_size.has_value() or !Theta_grid_size.has_value() or
+        !Radial_grid_max.has_value() or !Radial_grid_min.has_value() or
+        !Theta_grid_max.has_value() or !Theta_grid_min.has_value() or
+        !K_rho.has_value() or !K_mag.has_value() or
+        !Gamma_rho.has_value() or !Gamma_mag.has_value() or 
+        !rho_c.has_value()) {
+
+        std::string missing_keys;
+        if (!Radial_grid_size.has_value()) missing_keys += "r_grid_size ";
+        if (!Theta_grid_size.has_value()) missing_keys += "theta_grid_size ";
+
+        if (!Radial_grid_max.has_value()) missing_keys += "r_max ";
+        if (!Radial_grid_min.has_value()) missing_keys += "r_min ";
+
+        if (!Theta_grid_max.has_value()) missing_keys += "theta_max ";
+        if (!Theta_grid_min.has_value()) missing_keys += "theta_min ";
+
+        if (!K_rho.has_value()) missing_keys += "K_rho ";
+        if (!K_mag.has_value()) missing_keys += "K_mag ";
+        if (!Gamma_rho.has_value()) missing_keys += "Gamma_rho ";
+        if (!Gamma_mag.has_value()) missing_keys += "Gamma_mag ";
+
+        if (!rho_c.has_value()) missing_keys += "rho_c ";
+
+        throw std::runtime_error("Mjolnir ERROR: Could not parse the numerical grid size parameter: " + missing_keys);
+    }
+
+    Disk_params->Numerical_disk_params.r_grid_size = Radial_grid_size.value();
+    Disk_params->Numerical_disk_params.r_max = Radial_grid_max.value();
+    Disk_params->Numerical_disk_params.r_min = Radial_grid_min.value();
+
+    Disk_params->Numerical_disk_params.theta_grid_size = Theta_grid_size.value();
+    Disk_params->Numerical_disk_params.theta_max = Theta_grid_max.value();
+    Disk_params->Numerical_disk_params.theta_min = Theta_grid_min.value();
+
+    Disk_params->Numerical_disk_params.Mag_pressure_Polytrope_coeff = K_mag.value();
+    Disk_params->Numerical_disk_params.Mag_pressure_Polytrope_index = Gamma_mag.value();
+
+    Disk_params->Numerical_disk_params.Density_Polytrope_coeff = K_rho.value();
+    Disk_params->Numerical_disk_params.Density_Polytrope_index = Gamma_rho.value();
+
+    Disk_params->Disk_central_density = rho_c.value();
+
+    rapidcsv::Document CSV_reader(CSV_path,
+                                  rapidcsv::LabelParams(0, -1),
+                                  rapidcsv::SeparatorParams(','),
+                                  rapidcsv::ConverterParams(),
+                                  rapidcsv::LineReaderParams(true, '#'));
+
+    // ----------------------------------------------------------------------- 
+
+    Disk_params->Numerical_disk_params.Density_data = std::make_shared<double[]>(Disk_params->Numerical_disk_params.r_grid_size *
+                                                                                 Disk_params->Numerical_disk_params.theta_grid_size);
+
+    auto Density_parse_result = CSV_reader.GetColumn<double>("rho");
+    std::copy(Density_parse_result.begin(), Density_parse_result.end(), Disk_params->Numerical_disk_params.Density_data.get());
+
+    // ----------------------------------------------------------------------- 
+
+    Disk_params->Numerical_disk_params.R_coord_grid = std::make_shared<double[]>(Disk_params->Numerical_disk_params.r_grid_size);
+
+    auto r_parse_result = CSV_reader.GetColumn<double>("r");
+    std::copy(r_parse_result.begin(), 
+              r_parse_result.begin() + Disk_params->Numerical_disk_params.r_grid_size,
+              Disk_params->Numerical_disk_params.R_coord_grid.get());
+
+    // ----------------------------------------------------------------------- 
+
+    Disk_params->Numerical_disk_params.Theta_coord_grid = std::make_shared<double[]>(Disk_params->Numerical_disk_params.theta_grid_size);
+
+    auto theta_parse_result = CSV_reader.GetColumn<double>("theta");
+
+    for (int idx = 0; idx < Disk_params->Numerical_disk_params.theta_grid_size; idx++) {
+
+        Disk_params->Numerical_disk_params.Theta_coord_grid[idx] = theta_parse_result[idx * Disk_params->Numerical_disk_params.r_grid_size];
+
+    }
+
+    return OK;
+
+}
+
 Return_Values static parse_disk_params(tinyxml2::XMLElement* Accretion_disk_element, Disk_model_parameters_type* Disk_params) {
 
     Disk_params->Enable_flag = std::stoi(Accretion_disk_element->Attribute("Enabled_Flag"));
@@ -305,7 +480,7 @@ Return_Values static parse_disk_params(tinyxml2::XMLElement* Accretion_disk_elem
             // In the case of a numerical disk this is read from the density XML file
             temp_param_var = Common_paramaters_element->FirstChildElement("Max_density");
             if (temp_param_var == nullptr) { std::cout << "Failed to parse the disk max density!" << "\n"; return ERROR; }
-            Disk_params->Max_disk_density = std::stod(temp_param_var->GetText());
+            Disk_params->Disk_central_density = std::stod(temp_param_var->GetText());
 
         }
 
@@ -364,23 +539,11 @@ Return_Values static parse_disk_params(tinyxml2::XMLElement* Accretion_disk_elem
 
     /* ====================================================== Parameters for the specific disk models ====================================================== */
 
-    tinyxml2::XMLElement* Disk_data_element{};
-    tinyxml2::XMLElement* Parameters_element{};
-    tinyxml2::XMLElement* Density_data_element{};
-    tinyxml2::XMLElement* Radial_grid_element{};
-    tinyxml2::XMLElement* Z_coord_grid_element{};
-
     tinyxml2::XMLElement* Disk_model_element{};
-
-    tinyxml2::XMLDocument Density_XML{};
-    tinyxml2::XMLError e_parse_result{};
 
     std::string Mag_field_geometry_string{};
     std::string Mag_field_magnitude_string{}; 
     std::string Density_spline_type{};
-
-    size_t Data_length{};
-    size_t Grid_size{};
 
     switch (Disk_params->e_Disk_model) {
 
@@ -417,18 +580,19 @@ Return_Values static parse_disk_params(tinyxml2::XMLElement* Accretion_disk_elem
 
     case e_Numerical:
 
+
         Disk_model_element = Accretion_disk_element->FirstChildElement("Numerical_disk_profile");
         if (Disk_model_element == nullptr) { std::cout << "Failed to find the numerical disk model element!" << "\n"; return ERROR; }
+
+        // --------------------  The density data csv path
+        temp_param_var = Disk_model_element->FirstChildElement("Numerical_csv_path");
+        if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical disk csv file path!" << "\n"; return ERROR; }
+        Disk_params->Numerical_disk_params.Density_file_path = temp_param_var->GetText();
 
         // --------------------  The density spline type
         Density_spline_type = Disk_model_element->FirstChildElement("Spline_type")->GetText();
 
-        if (0 == strcmp(static_cast<const char*>(Density_spline_type.c_str()), "Custom_cubic")) {
-
-            Disk_params->Numerical_disk_params.e_Spline_type = Custom_cubic;
-
-        }
-        else if (0 == strcmp(static_cast<const char*>(Density_spline_type.c_str()), "GSL_cubic")) {
+        if (0 == strcmp(static_cast<const char*>(Density_spline_type.c_str()), "GSL_cubic")) {
 
             Disk_params->Numerical_disk_params.e_Spline_type = GSL_cubic;
 
@@ -439,97 +603,7 @@ Return_Values static parse_disk_params(tinyxml2::XMLElement* Accretion_disk_elem
         }
         else { std::cout << "Unsuppored disk spline type! \n"; return ERROR; }
 
-        // --------------------  The density data XML path
-        temp_param_var = Disk_model_element->FirstChildElement("Numerical_XML_path");
-        if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical metric XML file path!" << "\n"; return ERROR; }
-        Disk_params->Numerical_disk_params.Density_file_path = temp_param_var->GetText();
-
-        // --------------------  Load the data XML
-        e_parse_result = Density_XML.LoadFile(Disk_params->Numerical_disk_params.Density_file_path.c_str());
-        if (e_parse_result != tinyxml2::XML_SUCCESS) { return ERROR; }
-
-        Disk_data_element = Density_XML.FirstChildElement("Numerical_disk_data");
-        if (Disk_data_element == nullptr) { std::cout << "Failed to parse the numerical disk data node!" << "\n"; return ERROR; }
-
-        Parameters_element = Disk_data_element->FirstChildElement("Parameters");
-        if (Parameters_element == nullptr) { std::cout << "Failed to parse the numerical disk parameters node!" << "\n"; return ERROR; }
-
-            // -------------------- The density polytrope coefficient
-            temp_param_var = Parameters_element->FirstChildElement("Geometric_K_rho");
-            if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical disk polytrope coefficient!" << "\n"; return ERROR; }
-            Disk_params->Numerical_disk_params.Density_Polytrope_coeff = std::stod(temp_param_var->GetText());
-
-            // --------------------  The density polytrope index
-            temp_param_var = Parameters_element->FirstChildElement("Gamma_rho");
-            if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical disk polytrope index!" << "\n"; return ERROR; }
-            Disk_params->Numerical_disk_params.Density_Polytrope_index = std::stod(temp_param_var->GetText());
-
-            // -------------------- The magnetic polytrope coefficient
-            temp_param_var = Parameters_element->FirstChildElement("Geometric_K_mag");
-            if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical disk polytrope coefficient!" << "\n"; return ERROR; }
-            Disk_params->Numerical_disk_params.Mag_pressure_Polytrope_coeff = std::stod(temp_param_var->GetText());
-
-            // --------------------  The magnetic polytrope index
-            temp_param_var = Parameters_element->FirstChildElement("Gamma_mag");
-            if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical disk polytrope index!" << "\n"; return ERROR; }
-            Disk_params->Numerical_disk_params.Mag_pressure_Polytrope_index = std::stod(temp_param_var->GetText());
-
-            // --------------------  The central disk density
-            temp_param_var = Parameters_element->FirstChildElement("Geometric_Central_Density");
-            if (temp_param_var == nullptr) { std::cout << "Failed to parse the numerical disk polytrope index!" << "\n"; return ERROR; }
-            Disk_params->Max_disk_density = std::stod(temp_param_var->GetText());
-
-        // -------------------- The Raw density data
-        Density_data_element = Disk_data_element->FirstChildElement("Density");
-        if (Density_data_element == nullptr) { std::cout << "Failed to parse the numerical disk density data!" << "\n"; return ERROR; }
-
-        Data_length = std::stoi(Density_data_element->Attribute("Component_number"));
-        Disk_params->Numerical_disk_params.Density_data = std::make_shared<double[]>(Data_length);
-
-        for (size_t idx = 0; idx < Data_length; idx++) {
-
-            temp_param_var = Density_data_element->FirstChildElement(("Component_idx_" + std::to_string(idx)).c_str());
-            if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the numerical disk density data at idx {}! \n", idx); return ERROR; }
-
-            Disk_params->Numerical_disk_params.Density_data[idx] = std::stod(temp_param_var->GetText());
-
-        }
-
-        // -------------------- The rho coordinate grid 
-
-        Radial_grid_element = Disk_data_element->FirstChildElement("Rho_coord_grid");
-        if (Radial_grid_element == nullptr) { std::cout << "Failed to parse the rho coord grid node!" << "\n"; return ERROR; }
-
-        Grid_size = std::stoi(Radial_grid_element->Attribute("Grid_size"));
-        Disk_params->Numerical_disk_params.R_coord_grid = std::make_shared<double[]>(Grid_size);
-        Disk_params->Numerical_disk_params.R_coord_grid_size = Grid_size;
-
-        for (size_t idx = 0; idx <= Grid_size - 1; idx++) {
-
-            temp_param_var = Radial_grid_element->FirstChildElement(("Grid_point_idx_" + std::to_string(idx)).c_str());
-            if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the r grid knot component at idx {}! \n", idx); return ERROR; }
-
-            Disk_params->Numerical_disk_params.R_coord_grid[idx] = std::stod(temp_param_var->GetText());
-
-        }
-
-        // -------------------- The z coordinate grid 
-
-        Z_coord_grid_element = Disk_data_element->FirstChildElement("Z_coord_grid");
-        if (Z_coord_grid_element == nullptr) { std::cout << "Failed to parse the z coord grid node!" << "\n"; return ERROR; }
-
-        Grid_size = std::stoi(Z_coord_grid_element->Attribute("Grid_size"));
-        Disk_params->Numerical_disk_params.Z_coord_grid = std::make_shared<double[]>(Grid_size);
-        Disk_params->Numerical_disk_params.Z_coord_grid_size = Grid_size;
-
-        for (size_t idx = 0; idx <= Grid_size - 1; idx++) {
-
-            temp_param_var = Z_coord_grid_element->FirstChildElement(("Grid_point_idx_" + std::to_string(idx)).c_str());
-            if (temp_param_var == nullptr) { std::cout << std::format("Failed to parse the z grid knot component at idx {}! \n", idx); return ERROR; }
-
-            Disk_params->Numerical_disk_params.Z_coord_grid[idx] = std::stod(temp_param_var->GetText());
-
-        }
+        parse_numerical_disk_csv(Disk_params->Numerical_disk_params.Density_file_path.c_str(), Disk_params);
 
         return OK;
 
@@ -794,16 +868,6 @@ Return_Values static parse_geodesic_integrator_params(tinyxml2::XMLElement* Inte
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the RK rel accuracy parameter!" << "\n"; return ERROR; }
     Integrator_params->Geodesic_Step_Controller_Params.RK_rel_accuracy = std::stod(temp_param_var->GetText());
 
-    // -------------------- ESDIRK54 abs accuracy
-    temp_param_var = Integrator_element->FirstChildElement("ESDIRK54_abs_accuracy");
-    if (temp_param_var == nullptr) { std::cout << "Failed to parse the ESDIRK54 abs accuracy parameter!" << "\n"; return ERROR; }
-    Integrator_params->Geodesic_Step_Controller_Params.ESDIRK54_abs_accuracy = std::stod(temp_param_var->GetText());
-
-    // -------------------- ESDIRK54 rel accuracy
-    temp_param_var = Integrator_element->FirstChildElement("ESDIRK54_rel_accuracy");
-    if (temp_param_var == nullptr) { std::cout << "Failed to parse the ESDIRK54 rel accuracy parameter!" << "\n"; return ERROR; }
-    Integrator_params->Geodesic_Step_Controller_Params.ESDIRK54_rel_accuracy = std::stod(temp_param_var->GetText());
-
     // -------------------- Step controller safety 1
     temp_param_var = Integrator_element->FirstChildElement("step_controller_safety_factor_1");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the step controller safety parameter 1!" << "\n"; return ERROR; }
@@ -838,31 +902,6 @@ Return_Values static parse_geodesic_integrator_params(tinyxml2::XMLElement* Inte
     temp_param_var = Integrator_element->FirstChildElement("RK_Gustafsson_controller_k_2");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the RK Gustafsson controller k_2 gain!" << "\n"; return ERROR; }
     Integrator_params->Geodesic_Step_Controller_Params.RK_Gustafsson_k2 = std::stod(temp_param_var->GetText());
-
-    // -------------------- ESDIRK54 PID controller I gain
-    temp_param_var = Integrator_element->FirstChildElement("ESDIRK54_PID_controller_I_gain");
-    if (temp_param_var == nullptr) { std::cout << "Failed to parse the ESDIRK54 PID controller I gain!" << "\n"; return ERROR; }
-    Integrator_params->Geodesic_Step_Controller_Params.ESDIRK54_PID_gain_I = std::stod(temp_param_var->GetText());
-
-    // -------------------- ESDIRK54 PID controller P gain
-    temp_param_var = Integrator_element->FirstChildElement("ESDIRK54_PID_controller_P_gain");
-    if (temp_param_var == nullptr) { std::cout << "Failed to parse the ESDIRK54 PID controller P gain!" << "\n"; return ERROR; }
-    Integrator_params->Geodesic_Step_Controller_Params.ESDIRK54_PID_gain_P = std::stod(temp_param_var->GetText());
-
-    // -------------------- ESDIRK54 PID controller D gain
-    temp_param_var = Integrator_element->FirstChildElement("ESDIRK54_PID_controller_D_gain");
-    if (temp_param_var == nullptr) { std::cout << "Failed to parse the ESDIRK54 PID controller D gain!" << "\n"; return ERROR; }
-    Integrator_params->Geodesic_Step_Controller_Params.ESDIRK54_PID_gain_D = std::stod(temp_param_var->GetText());
-
-    // -------------------- ESDIRK54 Gustafsson controller k_1 gain
-    temp_param_var = Integrator_element->FirstChildElement("ESDIRK54_Gustafsson_controller_k_1");
-    if (temp_param_var == nullptr) { std::cout << "Failed to parse the ESDIRK54 Gustafsson controller k_1 gain!" << "\n"; return ERROR; }
-    Integrator_params->Geodesic_Step_Controller_Params.ESDIRK54_Gustafsson_k1 = std::stod(temp_param_var->GetText());
-
-    // -------------------- ESDIRK54 Gustafsson controller k_2 gain
-    temp_param_var = Integrator_element->FirstChildElement("ESDIRK54_Gustafsson_controller_k_2");
-    if (temp_param_var == nullptr) { std::cout << "Failed to parse the ESDIRK54 Gustafsson controller k_2 gain!" << "\n"; return ERROR; }
-    Integrator_params->Geodesic_Step_Controller_Params.ESDIRK54_Gustafsson_k2 = std::stod(temp_param_var->GetText());
 
     // -------------------- Max relative step increase
     temp_param_var = Integrator_element->FirstChildElement("Max_rel_step_increase");
@@ -957,22 +996,17 @@ Return_Values static parse_geodesic_integrator_params(tinyxml2::XMLElement* Inte
 
     if (0 == strcmp(static_cast<const char*>(Default_geodesic_integrator_type.c_str()), "RK78_Fehlberg")) {
 
-        Integrator_params->e_Default_geodesic_integrator = RK78_Fehlberg;
+        Integrator_params->e_Active_geodesic_integrator = RK78_Fehlberg;
 
     }
     else if (0 == strcmp(static_cast<const char*>(Default_geodesic_integrator_type.c_str()), "RK78_DP")) {
 
-        Integrator_params->e_Default_geodesic_integrator = RK78_DP;
-
-    }
-    else if (0 == strcmp(static_cast<const char*>(Default_geodesic_integrator_type.c_str()), "ESDIRK54")) {
-
-        Integrator_params->e_Default_geodesic_integrator = ESDIRK54;
+        Integrator_params->e_Active_geodesic_integrator = RK78_DP;
 
     }
     else if (0 == strcmp(static_cast<const char*>(Default_geodesic_integrator_type.c_str()), "RK54")) {
 
-        Integrator_params->e_Default_geodesic_integrator = RK54;
+        Integrator_params->e_Active_geodesic_integrator = RK54;
 
     }
     else {
@@ -1262,6 +1296,7 @@ Return_Values static parse_observer_parameters(tinyxml2::XMLElement* Observer_el
     return OK;
 
 }
+
 Return_Values static parse_numerical_stellar_surface_csv(std::string CSV_path, Metric_parameters_type* Metric_params) {
 
     /* These exist to check weather the grid size actually got found and parsed from the csv. */
@@ -1674,12 +1709,7 @@ Return_Values static parse_metric_parameters(tinyxml2::XMLElement* Metric_elemen
 
         std::string Spline_type = Metric_element->FirstChildElement("Numerical_metric_spline_type")->GetText();
 
-        if (0 == strcmp(static_cast<const char*>(Spline_type.c_str()), "Custom_cubic")) {
-
-            Metric_params->Numerical_metric_params.e_Spline_type = Custom_cubic;
-
-        }
-        else if (0 == strcmp(static_cast<const char*>(Spline_type.c_str()), "GSL_cubic")) {
+        if (0 == strcmp(static_cast<const char*>(Spline_type.c_str()), "GSL_cubic")) {
 
             Metric_params->Numerical_metric_params.e_Spline_type = GSL_cubic;
 
@@ -1856,7 +1886,7 @@ Return_Values parse_simulation_input_XML(const std::string input_file_path, std:
 
     if (p_Initial_conditions->Disk_params.e_Disk_model == e_Numerical) {
 
-        p_Initial_conditions->Disk_params.Max_disk_density *= Constants::conversions::density_geom_to_cgs / pow(p_Initial_conditions->central_object_mass, 2) / Constants::cgs::m_proton;
+        p_Initial_conditions->Disk_params.Disk_central_density *= Constants::conversions::density_geom_to_cgs / pow(p_Initial_conditions->central_object_mass, 2) / Constants::cgs::m_proton;
 
     }
 

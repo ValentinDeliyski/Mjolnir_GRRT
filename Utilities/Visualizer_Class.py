@@ -112,7 +112,7 @@ class Sim_Visualizer():
             for freq in self.Frequency_Bins:
                 self.Ehtim_paths.append(Sim_path + freq + "GHz\\" + "Sim_Results\\Ehtim_" + array + "\\")
         
-    def get_celestial_sphere_pattern(self, Celestial_Theta: NDArray, Celestial_Phi: NDArray) -> NDArray[float64]:
+    def get_celestial_sphere_pattern(self, Celestial_Theta: NDArray, Celestial_Phi: NDArray, Plot_surface_pattern: bool) -> NDArray[float64]:
         
         def find_nearest(array, value):
             idx = (abs(array - value)).argmin()
@@ -122,6 +122,7 @@ class Sim_Visualizer():
         Y_resolution: int = int(self.Sim_Parsers[0].Simulation_metadata["Simulation Resolution"].split(" ")[2])
 
         Celestial_sphere_pattern = zeros((X_resolution, Y_resolution, 3))
+        Integration_status = self.Sim_Parsers[0].Integration_status.reshape(X_resolution, Y_resolution)
         
         N_stripes: int = 40
         Stripe_width: float = pi / 400
@@ -129,36 +130,59 @@ class Sim_Visualizer():
         Stripe_center_phi = linspace(-pi, pi, N_stripes + 1)
         Stripe_center_theta = linspace(0 , pi, int(N_stripes / 2) + 1)
         
+        while Celestial_Phi[Celestial_Phi < -pi].size != 0:
+            Celestial_Phi[Celestial_Phi < -pi] = Celestial_Phi[Celestial_Phi < -pi] + 2 * pi
+        
+        while Celestial_Phi[Celestial_Phi > pi].size != 0:  
+            Celestial_Phi[Celestial_Phi > pi] = Celestial_Phi[Celestial_Phi > pi] - 2 * pi
+                        
         for px in range(X_resolution):
 
             for py in range(Y_resolution):
                 
                 # Black rays
-                if Celestial_Phi[py][px] > 1e99 or Celestial_Theta[py][px] > 1e99:
-                    Celestial_sphere_pattern[px, py] = 0, 0, 0
+                if Integration_status[py][px] != 0  and not Plot_surface_pattern:
+                    Celestial_sphere_pattern[py, px] = 0, 0, 0
+                    continue
                     
                 # The red quadrant
-                elif Celestial_Phi[py][px] < 0 and Celestial_Theta[py][px] < pi / 2:
-                    Celestial_sphere_pattern[px, py] = 255, 0, 0
+                if Celestial_Phi[py][px] < 0 and Celestial_Theta[py][px] < pi / 2:
+                    
+                    Celestial_sphere_pattern[py, px] = 1, 0, 0
+                    
+                    if Integration_status[py][px] != 0:
+                        Celestial_sphere_pattern[py, px] = Celestial_sphere_pattern[py, px] / 3
                     
                 # The yellow quadrant
                 elif Celestial_Phi[py][px] < 0 and Celestial_Theta[py][px] > pi / 2: 
-                    Celestial_sphere_pattern[px, py] = 255, 255, 0
+                    
+                    Celestial_sphere_pattern[py, px] = 1, 1, 0
+                    
+                    if Integration_status[py][px] != 0:
+                        Celestial_sphere_pattern[py, px] = Celestial_sphere_pattern[py, px] / 3
                     
                 # The green quadrant
                 elif Celestial_Phi[py][px] > 0 and Celestial_Theta[py][px] < pi / 2:
-                    Celestial_sphere_pattern[px, py] = 0, 255, 0
+                    
+                    Celestial_sphere_pattern[py, px] = 0, 1, 0
+                    
+                    if Integration_status[py][px] != 0:
+                        Celestial_sphere_pattern[py, px] = Celestial_sphere_pattern[py, px] / 3
         
                 # The blue quadrant
                 elif Celestial_Phi[py][px] > 0 and Celestial_Theta[py][px] > pi / 2:
-                    Celestial_sphere_pattern[px, py] = 0, 0, 255
+                    
+                    Celestial_sphere_pattern[py, px] = 0, 0, 1
+
+                    if Integration_status[py][px] != 0:
+                        Celestial_sphere_pattern[py, px] = Celestial_sphere_pattern[py, px] / 3
                                                      
                 if (abs(Celestial_Phi[py][px] - find_nearest(Stripe_center_phi, Celestial_Phi[py][px])) < Stripe_width or
                     abs(Celestial_Theta[py][px] - find_nearest(Stripe_center_theta, Celestial_Theta[py][px])) < Stripe_width):
-                            Celestial_sphere_pattern[px, py] = 0, 0, 0
+                            Celestial_sphere_pattern[py, px] = 0, 0, 0
                         
-        return swapaxes(Celestial_sphere_pattern, 0, 1)
-        
+        return Celestial_sphere_pattern
+                   
     def __plot_polarization_ticks(self, I_Intensity, Q_Intensity, U_Intensity,  X_coords, Y_coords, Subplot):
              
         Subplot.minorticks_on()
@@ -185,24 +209,29 @@ class Sim_Visualizer():
         for x_idx in range(0, X_resolution, int(X_resolution / 32)):
             
             for y_idx in range(0, Y_resolution, int(Y_resolution / 32)):
-                    
-                X_coords_to_plot.append(X_coords[x_idx][y_idx] - Pol_tick_scale[x_idx][y_idx] * Pol_vec_x[x_idx][y_idx] / 2)
-                Y_coords_to_plot.append(Y_coords[x_idx][y_idx] - Pol_tick_scale[x_idx][y_idx] * Pol_vec_y[x_idx][y_idx] / 2)
-                    
-                Pol_vec_x_to_plot.append(Pol_tick_scale[x_idx][y_idx] * Pol_vec_x[x_idx][y_idx])
-                Pol_vec_y_to_plot.append(Pol_tick_scale[x_idx][y_idx] * Pol_vec_y[x_idx][y_idx])
+                
+                # 0.05 / 100 for model C
+                # 0.05  for model B
+                
+                if Pol_tick_scale[x_idx][y_idx] / 10 > 0.01:
+                        
+                    X_coords_to_plot.append(X_coords[x_idx][y_idx] - Pol_tick_scale[x_idx][y_idx] * Pol_vec_x[x_idx][y_idx] / 2)
+                    Y_coords_to_plot.append(Y_coords[x_idx][y_idx] - Pol_tick_scale[x_idx][y_idx] * Pol_vec_y[x_idx][y_idx] / 2)
+                            
+                    Pol_vec_x_to_plot.append(Pol_tick_scale[x_idx][y_idx] * Pol_vec_x[x_idx][y_idx])
+                    Pol_vec_y_to_plot.append(Pol_tick_scale[x_idx][y_idx] * Pol_vec_y[x_idx][y_idx])
                 
         Subplot.quiver(X_coords_to_plot,
                        Y_coords_to_plot,
                        Pol_vec_x_to_plot,
-                       Pol_vec_y_to_plot,
+                       Pol_vec_y_to_plot, 
                        headwidth = 0,
                        headlength = 0,
                        headaxislength = 0,
                        angles = 'xy', 
                        scale_units = 'xy',
                        scale = 1,
-                       color = "gray",
+                       color = "white",
                        width = 0.005)
         
     def plot_ray_tracer_results(self, 
@@ -216,7 +245,8 @@ class Sim_Visualizer():
                                 Figure_Path: str = "",
                                 Power: float = 1,
                                 Plot_polarization_ticks_from_Stokes: bool = False,
-                                Export_data_for_Ehtim: bool = False) -> None:
+                                Export_data_for_Ehtim: bool = False,
+                                Plot_surface_pattern: bool = False) -> None:
 
         Frequency_str_addon: str = ""
 
@@ -229,8 +259,9 @@ class Sim_Visualizer():
                 Main_Figure: Figure = plt.figure(figsize = (20, 16), layout = 'compressed')
                 
         else:
+            
             if len(self.Frequency_Bins) == 1:
-                Main_Figure: Figure = plt.figure(figsize = (15, 6), layout = 'compressed')
+                Main_Figure: Figure = plt.figure(figsize = (10, 9), layout = 'compressed')
                 
             else:
                 Main_Figure: Figure = plt.figure(figsize = (10, 16), layout = 'compressed')
@@ -280,7 +311,7 @@ class Sim_Visualizer():
             match Radiation_Component:
             
                 case "Stokes I":
-                    Data_to_plot: NDArray[float64] = self.Units.Spectral_density_to_T(I_Intensity / self.Units.W_M2_TO_JY, Obs_frequency) / self.Units.GIGA      
+                    Data_to_plot: NDArray[float64] = self.Units.Spectral_density_to_T(I_Intensity / self.Units.W_M2_TO_JY, Obs_frequency) / self.Units.GIGA   
 
                     Cmap_max: float = max(abs(Data_to_plot.flatten()))
                     Cmap_min: float = 0
@@ -325,38 +356,44 @@ class Sim_Visualizer():
                     
                 case "Stokes V":
                     Data_to_plot: NDArray[float64] = V_Intensity / max(I_Intensity.flatten()) * 100
-                                       
+                       
+                    print("V_total = {}".format(sum(abs(Data_to_plot.flatten())) / sum(I_Intensity.flatten() / max(I_Intensity.flatten()))))
+                    print("V_net = {}".format(sum(Data_to_plot.flatten()) / sum(I_Intensity.flatten() / max(I_Intensity.flatten()))))
+                                                            
                     Cmap_max: float = max(abs(Data_to_plot.flatten()))
                     Cmap_min: float = -Cmap_max
                     
-                    Cbar_label: str = r"V Fractional Intensity [\%]"
+                    Cbar_label: str = r"$\textbf{CP}_{I}\,[\%]$"
                     
                     File_suffix = "Stokes_V"  
                     
                     if Use_angular_coords:
-                        X_Slice_tile: str = "Stokes V at " + r'$\delta_{\text{rel}} = 0$'
+                        X_Slice_tile: str = r"$\textbf{CP}_{I}$" + " at " + r'$\delta_{\text{rel}} = 0$'
                     else:
-                        X_Slice_tile: str = "Stokes V at " + r'$Y = 0$'
+                        X_Slice_tile: str = r"$\textbf{CP}_{I}$" + " at " + r'$Y = 0$'
                         
                     X_Slice_y_label = ""
 
                 case "LP Fraction":
                     Data_to_plot: NDArray[float64] = sqrt(U_Intensity**2 + Q_Intensity**2) / max(I_Intensity.flatten()) * 100
  
-                    Data_to_plot[Data_to_plot == inf] = 0
+                    Data_to_plot[Data_to_plot > 100] = 0
                     Data_to_plot[Data_to_plot != Data_to_plot] = 0
- 
+                    
+                    print("m_total = {}".format(sum(Data_to_plot.flatten()) / sum(I_Intensity.flatten() / max(I_Intensity.flatten()))))
+                    print("m_net = {}".format(sqrt(sum(U_Intensity.flatten())**2 + sum(Q_Intensity.flatten())**2) / sum(I_Intensity.flatten())))
+
                     Cmap_max: float = max(Data_to_plot.flatten())
                     Cmap_min: float = 0
               
-                    Cbar_label: str = r"LP fraction [\%]"
+                    Cbar_label: str = r"$\textbf{LP}_{I}\,[\%]$"
                     
                     File_suffix = "LP_Fraction"
                     
                     if Use_angular_coords:
-                        X_Slice_tile: str = "LP Fraction at " + r'$\delta_{\text{rel}} = 0$'
+                        X_Slice_tile: str = r"$\textbf{LP}_{I}$" + " at " + r'$\delta_{\text{rel}} = 0$'
                     else:
-                        X_Slice_tile: str = "LP Fraction at " + r'$Y = 0$'
+                        X_Slice_tile: str = r"$\textbf{LP}_{I}$" + " at " + r'$Y = 0$'
                     X_Slice_y_label = ""
                     
                     
@@ -394,6 +431,8 @@ class Sim_Visualizer():
                 
                 case "NT Flux":
                     Data_to_plot: NDArray[float64] = Disk_redshift**4 * Disk_flux / 1e-6
+                    
+                    print(max(Disk_flux.flatten()))
                     
                     Cmap_max: float = max((Data_to_plot.flatten()))
                     Cmap_min: float = 0
@@ -488,7 +527,7 @@ class Sim_Visualizer():
                     File_suffix = "Redshift"
 
                 case "Pattern":
-                    Data_to_plot = self.get_celestial_sphere_pattern(Celestial_Theta = Celestial_theta, Celestial_Phi = Celestial_phi)
+                    Data_to_plot = self.get_celestial_sphere_pattern(Celestial_Theta = Celestial_theta, Celestial_Phi = Celestial_phi, Plot_surface_pattern = Plot_surface_pattern)
                     
                     Cmap_max: float = 1.0
                     Cmap_min: float = 0.0
@@ -527,7 +566,7 @@ class Sim_Visualizer():
             # Image_Subplot.set_aspect(1)
 
             if Radiation_Component != "Pattern":
-                colorbar: Colorbar = Main_Figure.colorbar(Image, ax = Image_Subplot, fraction = 0.046 * abs(axes_limits[2] - axes_limits[3]) / abs(axes_limits[0] - axes_limits[1]), pad = 0.04)
+                colorbar: Colorbar = Main_Figure.colorbar(Image, ax = Image_Subplot, fraction = 0.086 * abs(axes_limits[2] - axes_limits[3]) / abs(axes_limits[0] - axes_limits[1]), pad = 0.04)
                 colorbar.set_label(Cbar_label, fontsize = self.Font_size, labelpad = self.Label_Pad)
                 colorbar.ax.tick_params(labelsize = self.Font_size)
                 colorbar.locator = ticker.MaxNLocator(nbins = 8)
@@ -536,8 +575,8 @@ class Sim_Visualizer():
             Image_Subplot.set_title(Fig_title, fontsize = self.Font_size)
             
             if Use_angular_coords:
-                Image_Subplot.set_xlabel(r'$\alpha_{rel}\,\,[\mu$as]', fontsize = self.Font_size)
-                Image_Subplot.set_ylabel(r'$\delta_{rel}\,\,[\mu$as]', fontsize = self.Font_size)
+                Image_Subplot.set_xlabel(r'$\alpha_{rel}\,\,[\mu\text{as}]$', fontsize = self.Font_size)
+                Image_Subplot.set_ylabel(r'$\delta_{rel}\,\,[\mu\text{as}]$', fontsize = self.Font_size)
             else:
                 Image_Subplot.set_xlabel(r'$X,\,\,[M]$', fontsize = self.Font_size)
                 Image_Subplot.set_ylabel(r'$Y,\,\,[M]$', fontsize = self.Font_size)

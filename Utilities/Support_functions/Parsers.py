@@ -3,7 +3,7 @@ from csv import DictReader
 
 from dataclasses import dataclass
 
-from numpy import array, zeros, sum, flip, linspace, vstack, repeat, savetxt, log, pi, float64, sqrt
+from numpy import array, zeros, sum, flip, linspace, vstack, repeat, savetxt, log, pi, float64, sqrt, int64
 from numpy.typing import NDArray
 
 class Simulation_Parser():
@@ -42,6 +42,7 @@ class Simulation_Parser():
         
         self.Celestial_theta: NDArray[float64] = zeros(Array_size)
         self.Celestial_phi: NDArray[float64] = zeros(Array_size)
+        self.Integration_status: NDArray[int64] = zeros(Array_size, dtype = int64)
         
         Data_parser = DictReader(file, delimiter = ",")
         index = 0
@@ -66,6 +67,7 @@ class Simulation_Parser():
                     
                     self.Celestial_theta[index] = float(row["Celestial Sphere Crossing Theta [Rad]"])       
                     self.Celestial_phi[index]  = float(row["Celestial Sphere Crossing Phi [Rad]"])
+                    # self.Integration_status[index] = int(float(row["Integration Status [-]"]))
                     
                 else:
                     self.I_Intensity[index]  = float(row["Synchotron Intensity I [Jy/sRad]"])
@@ -76,6 +78,7 @@ class Simulation_Parser():
                     self.Faraday_Q_Depth[index]  = float(row["Total Faraday Q Depth [-]"])
                     self.Faraday_V_Depth[index] = float(row["Total Faraday V Depth [-]"])
                     self.Optical_Depth[index] = float(row["Total Optical Depth [-]"])  
+                    # self.Integration_status[index] = int(float(row["Integration Status [-]"]))
                     
                     # self.Final_t_coord[index] = float(row["Final t Coordinate [M]"])  
                     
@@ -190,6 +193,24 @@ class Simulation_Parser():
                 
             if (int(self.Simulation_metadata["Active Simulation Mode"]) == 3):
                 self.__parse_debug_sim_mode(file = file)  
+     
+    def get_max_NT_flux(self) -> float64:
+         
+        return max(self.Disk_redshift**4 * self.Disk_flux)
+                      
+    def get_NT_bolometric_flux(self) -> float64:
+      
+        Window_limits = self.Simulation_metadata["Observation Window Dimentions (-X,+X,-Y,+Y) [M]"].split(",")
+        Window_limits = [float(Limit) for Limit in Window_limits]
+                
+        X_resolution: int = int(self.Simulation_metadata["Simulation Resolution"].split(" ")[0])
+        Y_resolution: int = int(self.Simulation_metadata["Simulation Resolution"].split(" ")[2])
+        D_obs: float = float(self.Simulation_metadata["Observer Distance [M]"].split(" ")[0])
+                
+        Pixel_area: float = (abs(Window_limits[1] - Window_limits[0]) * 
+                             abs(Window_limits[3] - Window_limits[2]) / X_resolution / Y_resolution / D_obs**2) 
+        
+        return sum(self.Disk_redshift**4 * self.Disk_flux) * Pixel_area / pi
             
     def get_total_flux(self, obs_pos: float, unit: str = "Jy") -> float:
         
@@ -235,7 +256,7 @@ class Simulation_Parser():
                              abs(Window_limits[3] - Window_limits[2]) / X_resolution / Y_resolution / obs_pos**2)
 
         """ The base flux unit, returned by the ray-tracer is Jy. """
-        Total_Intensity_Jy: float = float(sum(sqrt(self.Q_Intensity**2 + self.U_Intensity**2 )) * Pixel_area)
+        Total_Intensity_Jy: float = float(sum(sqrt(self.Q_Intensity**2 + self.U_Intensity**2 + self.V_Intensity**2 )) * Pixel_area)
 
         match unit:
             
@@ -393,6 +414,9 @@ class ehtim_Parser():
             self.X_coords  = zeros(self.X_PIXEL_COUNT * self.Y_PIXEL_COUNT)
             self.Y_coords  = zeros(self.X_PIXEL_COUNT * self.Y_PIXEL_COUNT)
             self.Intensity = zeros(self.X_PIXEL_COUNT * self.Y_PIXEL_COUNT)
+            self.Q_Intensity = zeros(self.X_PIXEL_COUNT * self.Y_PIXEL_COUNT)
+            self.U_Intensity = zeros(self.X_PIXEL_COUNT * self.Y_PIXEL_COUNT)
+            self.V_Intensity = zeros(self.X_PIXEL_COUNT * self.Y_PIXEL_COUNT)
 
             index = 0
 
@@ -401,8 +425,19 @@ class ehtim_Parser():
                 self.X_coords[index]  = float(row[0])
                 self.Y_coords[index]  = float(row[1])
                 self.Intensity[index] = float(row[2])
+                self.Q_Intensity[index] = float(row[3])
+                self.U_Intensity[index] = float(row[4])
+                self.V_Intensity[index] = float(row[5])
 
                 index += 1
+
+    def get_total_linear_polarization(self) -> float:
+        
+        return sum(sqrt(self.U_Intensity**2 + self.Q_Intensity**2)) / sum(self.Intensity.flatten())
+
+    def get_net_linear_polarization(self) -> float:
+        
+        return sqrt(sum(self.U_Intensity)**2 + sum(self.Q_Intensity)**2) / sum(self.Intensity.flatten())
 
     def get_plottable_ehtim_data(self) -> tuple[NDArray, list]:
 
@@ -462,7 +497,7 @@ class Units_class():
     PLANCK_SI: float    = 6.62607015e-34
 
     M_SUN_SI: float     = 1.988475e30
-    M_M87_BH_SI: float  = 6.2e9 * M_SUN_SI
+    M_M87_BH_SI: float  = 6.5e9 * M_SUN_SI
     M_SGRA_BH_SI: float = 4.297e6 * M_SUN_SI
     
     """ ================== Time conversions ================== """

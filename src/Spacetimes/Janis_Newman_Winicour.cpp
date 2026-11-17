@@ -28,7 +28,7 @@ JNW_class::JNW_class(const Metric_parameters_type* const p_Metric_Parameters) {
 
     if (this->Gamma < 1.0) {
 
-        this->Horizon_radius = this->Mass + sqrt(this->Mass * this->Mass - this->Gamma * this->Gamma);
+        this->Horizon_radius = this->Mass * (1. + sqrt(1. - this->Gamma * this->Gamma));
 
     }
 
@@ -192,7 +192,7 @@ void JNW_class::get_EOM(const double* const State_vector, double* const Derivati
 
 }
 
-bool JNW_class::terminate_integration(const double* const State_vector) {
+Integration_status_enums JNW_class::check_integration_status(const double* const State_vector) {
 
     const double r_singularity = 2.0 / this->Gamma;
 
@@ -204,11 +204,16 @@ bool JNW_class::terminate_integration(const double* const State_vector) {
 
     }
 
-    const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0.0;
+    const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
 
     if (scatter or hit_horizon) { this->Scattered_off_singulariy = false; }
 
-    return scatter or hit_horizon;
+    if (scatter) { return Integration_status_enums::e_Scattered; }
+
+    if (hit_horizon) { return Integration_status_enums::e_Hit_object; }
+
+    return Integration_status_enums::e_Integration_ongoing;
+
 };
 
 
@@ -269,5 +274,11 @@ void JNW_class::Convert_local_to_global_coords(const double* const, const double
         throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_local_to_global_coords()!");
 
     }
+
+}
+
+double JNW_class::get_surface_point(const double) const {
+
+    return std::max(this->Horizon_radius, 2.0 / this->Gamma);
 
 }

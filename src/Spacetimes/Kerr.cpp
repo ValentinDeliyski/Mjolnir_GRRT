@@ -243,13 +243,16 @@ void Kerr_class::get_EOM(const double* const State_vector, double* const Derivat
 
 }
 
-bool Kerr_class::terminate_integration(const double* const State_vector) {
+Integration_status_enums Kerr_class::check_integration_status(const double* const State_vector) {
 
     const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
-
     const bool hit_horizon = State_vector[e_r] - this->Horizon_radius < this->Min_distance_to_singular_point;
 
-    return scatter or hit_horizon;
+    if (scatter) { return Integration_status_enums::e_Scattered;}
+
+    if (hit_horizon) { return Integration_status_enums::e_Hit_object; }
+
+    return Integration_status_enums::e_Integration_ongoing;
 
 };
 
@@ -311,11 +314,9 @@ void Kerr_class::Convert_local_to_global_coords(const double* const, const doubl
 
     }
 
-
-
 }
 
-double Kerr_class::get_object_characteristic_size() const {
+double Kerr_class::get_surface_point(const double) const {
 
     return this->Horizon_radius;
 

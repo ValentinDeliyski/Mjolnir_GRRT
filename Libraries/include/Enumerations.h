@@ -84,7 +84,19 @@ enum Profile_enums: std::underlying_type_t <std::byte> {
 
 };
 
-enum Disk_model_enums : std::underlying_type_t <std::byte> {
+enum Integration_status_enums: std::underlying_type_t <std::byte> {
+
+    e_Scattered = 0,
+    e_Hit_object = 1,
+    e_Integration_ongoing = 2,
+    e_Max_iterations_reached = 3,
+    e_Max_affine_param_reached = 4,
+    e_Stepsize_too_small = 5,
+    e_Max_optical_depth_reached = 6,
+
+};
+
+enum Disk_model_enums: std::underlying_type_t <std::byte> {
 
     /* This is the model used in https://arxiv.org/pdf/2206.12066, with an added cutoff exponential. */
     e_Phenom_RIAF_1 = 0,
@@ -109,7 +121,7 @@ enum Disk_model_enums : std::underlying_type_t <std::byte> {
 
 };
 
-enum Numerical_Anzatz_enums : std::underlying_type_t <std::byte> {
+enum Numerical_Anzatz_enums: std::underlying_type_t <std::byte> {
 
     /* This is the anzatz used in Stoycho / Galin's paper - https://arxiv.org/pdf/2402.08469 */
     e_Anzatz_1 = 0,
@@ -184,13 +196,12 @@ enum Integrator_enums: std::underlying_type_t <std::byte> {
 
     RK78_Fehlberg = 0,
     RK78_DP = 1,
-    ESDIRK54 = 2,
-    RK54 = 3,  
+    RK54 = 2,  
 
-    Radiative_only_integrators = 4,
+    Radiative_only_integrators = 3,
 
-    Rad_Analytic = 5,
-    Rad_Implicit_Trapezoid = 6
+    Rad_Analytic = 4,
+    Rad_Implicit_Trapezoid = 5
 
 };
 
@@ -205,9 +216,8 @@ enum Simulation_mode_enums: std::underlying_type_t <std::byte> {
 
 enum Spline_selection_enums : std::underlying_type_t <std::byte> {
 
-    Custom_cubic = 0,
+    GSL_linear = 0,
     GSL_cubic = 1,
-    GSL_linear = 2
 
 };
 
@@ -220,8 +230,16 @@ enum Index_manipulation_enums: std::underlying_type_t <std::byte> {
 
 enum Event_detection_enums: std::underlying_type_t <std::byte> {
 
-    Equatorial_crossing = 0,
-    Celestial_sphere_crossing = 1
+    e_Equatorial_crossing = 0,
+    e_Celestial_Sphere_crossing = 1,
+    e_Object_surface_crossing = 2,
+
+};
+
+enum Object_surface_type_enums: std::underlying_type_t <std::byte> {
+
+    e_Constant_r_surface = 0,
+    e_Interpolant_r_theta = 1,
 
 };
 

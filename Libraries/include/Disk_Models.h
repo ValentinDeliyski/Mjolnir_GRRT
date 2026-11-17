@@ -59,7 +59,7 @@ private:
 
 public:
 
-    double get_von_Zeipel_cylinder_condition(const Metric_type Metric, double r_0) const;
+    double get_von_Zeipel_cylinder_condition(const Metric_type Metric, double r_0, double* r_0_offset, int n_roots_discarded) const;
 
     /* Holds all the model parameteres for the background accretion disk. */
     Disk_model_parameters_type s_Disk_params{};

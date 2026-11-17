@@ -4,7 +4,7 @@ static double von_Zeipel_cylinder_condition_wrapper(double r_0, void* Params) {
 
     von_Zeipel_cylinder_condition_wrapper_struct* RHS_wrapper_params = (von_Zeipel_cylinder_condition_wrapper_struct*)Params;
 
-    return RHS_wrapper_params->Disk_model->get_von_Zeipel_cylinder_condition(RHS_wrapper_params->Metric, r_0);
+    return RHS_wrapper_params->Disk_model->get_von_Zeipel_cylinder_condition(RHS_wrapper_params->Metric, r_0, RHS_wrapper_params->r_0_offset, RHS_wrapper_params->n_roots_discarded);
 
 }
 
@@ -18,22 +18,17 @@ Disk_model_type::Disk_model_type(Simulation_Context_type* p_Sim_Context) {
     }
     else { throw std::runtime_error("Could not load the disk parameter struct! \n"); }
 
+
     if (this->s_Disk_params.e_Disk_model == Disk_model_enums::e_Numerical) {
-
-        if (this->s_Disk_params.Numerical_disk_params.e_Spline_type == Spline_selection_enums::Custom_cubic) {
-
-            throw std::runtime_error("Custom interpolants are not supported for numerical disks. Use GSL splines. \n"); 
-    
-        }
 
         if (this->s_Disk_params.Numerical_disk_params.e_Spline_type == Spline_selection_enums::GSL_linear) {
 
-            this->Spline_instance_density = gsl_spline2d_alloc(gsl_interp2d_bilinear, this->s_Disk_params.Numerical_disk_params.R_coord_grid_size, this->s_Disk_params.Numerical_disk_params.Z_coord_grid_size);
+            this->Spline_instance_density = gsl_spline2d_alloc(gsl_interp2d_bilinear, this->s_Disk_params.Numerical_disk_params.r_grid_size, this->s_Disk_params.Numerical_disk_params.theta_grid_size);
 
         }
         else {
 
-            this->Spline_instance_density = gsl_spline2d_alloc(gsl_interp2d_bicubic, this->s_Disk_params.Numerical_disk_params.R_coord_grid_size, this->s_Disk_params.Numerical_disk_params.Z_coord_grid_size);
+            this->Spline_instance_density = gsl_spline2d_alloc(gsl_interp2d_bicubic, this->s_Disk_params.Numerical_disk_params.r_grid_size, this->s_Disk_params.Numerical_disk_params.theta_grid_size);
 
         }
 
@@ -42,10 +37,10 @@ Disk_model_type::Disk_model_type(Simulation_Context_type* p_Sim_Context) {
 
         gsl_spline2d_init(this->Spline_instance_density,
                           this->s_Disk_params.Numerical_disk_params.R_coord_grid.get(),
-                          this->s_Disk_params.Numerical_disk_params.Z_coord_grid.get(),
+                          this->s_Disk_params.Numerical_disk_params.Theta_coord_grid.get(),
                           this->s_Disk_params.Numerical_disk_params.Density_data.get(),
-                          this->s_Disk_params.Numerical_disk_params.R_coord_grid_size,
-                          this->s_Disk_params.Numerical_disk_params.Z_coord_grid_size);
+                          this->s_Disk_params.Numerical_disk_params.r_grid_size,
+                          this->s_Disk_params.Numerical_disk_params.theta_grid_size);
 
     }
 
@@ -53,7 +48,7 @@ Disk_model_type::Disk_model_type(Simulation_Context_type* p_Sim_Context) {
 
     this->Function_to_solve.function = &von_Zeipel_cylinder_condition_wrapper;
 
-    this->von_Zeipel_cylinder_condition_wrapper_params = { this, {} };
+    this->von_Zeipel_cylinder_condition_wrapper_params = { this, {}, 0, 0};
 
     this->Function_to_solve = { &von_Zeipel_cylinder_condition_wrapper,
                                 &this->von_Zeipel_cylinder_condition_wrapper_params };
@@ -165,7 +160,7 @@ double Disk_model_type::get_disk_profile(const Disk_profile_parameters_type* con
 
 }
 
-double Disk_model_type::get_von_Zeipel_cylinder_condition(const Metric_type Metric, double r_0) const {
+double Disk_model_type::get_von_Zeipel_cylinder_condition(const Metric_type Metric, double r_0, double* r_0_offset, int n_roots_discarded) const {
 
     const double Target_State_Vector[3] = { 0.0, r_0, std::numbers::pi / 2 };
 
@@ -180,7 +175,16 @@ double Disk_model_type::get_von_Zeipel_cylinder_condition(const Metric_type Metr
 
     const double eq_ang_momentum_profile = this->get_disk_eq_ang_momentum_profile(r_0);
 
-    return quadratic_coeff * pow(eq_ang_momentum_profile, 2) + linear_coeff * eq_ang_momentum_profile + free_coeff;
+    double Condition = (quadratic_coeff * pow(eq_ang_momentum_profile, 2) + linear_coeff * eq_ang_momentum_profile + free_coeff);
+
+    /* This addition exists to remove unphysical roots from the problem. */
+    for (int idx = 0; idx < n_roots_discarded; idx++) {
+
+        Condition /= r_0 - r_0_offset[idx];
+
+    }
+
+    return Condition;
 
 }
 
@@ -222,16 +226,27 @@ double Disk_model_type::get_disk_ang_momentum_profile(const double* const Local_
 
     this->von_Zeipel_cylinder_condition_wrapper_params.Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Local_State_Vector);
 
-    const double& Upper_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[this->s_Disk_params.Numerical_disk_params.R_coord_grid_size - 1];
-    double Lower_r_limit = this->p_Sim_Context->p_Spacetime->get_object_characteristic_size();
+    double Lower_r_limit = this->p_Sim_Context->p_Spacetime->get_surface_point(std::numbers::pi / 2);
+    double Upper_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[this->s_Disk_params.Numerical_disk_params.r_grid_size - 1];
 
-    double Lower_limit_condition = get_von_Zeipel_cylinder_condition(this->von_Zeipel_cylinder_condition_wrapper_params.Metric, Lower_r_limit);
-    double Upper_limit_condition = get_von_Zeipel_cylinder_condition(this->von_Zeipel_cylinder_condition_wrapper_params.Metric, Upper_r_limit);
+    double Lower_limit_condition = get_von_Zeipel_cylinder_condition(this->von_Zeipel_cylinder_condition_wrapper_params.Metric, 
+                                                                    Lower_r_limit, 
+                                                                    this->von_Zeipel_cylinder_condition_wrapper_params.r_0_offset,
+                                                                    this->von_Zeipel_cylinder_condition_wrapper_params.n_roots_discarded);
+
+    double Upper_limit_condition = get_von_Zeipel_cylinder_condition(this->von_Zeipel_cylinder_condition_wrapper_params.Metric, 
+                                                                     Upper_r_limit, 
+                                                                     this->von_Zeipel_cylinder_condition_wrapper_params.r_0_offset,
+                                                                     this->von_Zeipel_cylinder_condition_wrapper_params.n_roots_discarded);
 
     while (Lower_limit_condition * Upper_limit_condition > 0 and Lower_r_limit < Upper_r_limit) {
 
-        Lower_r_limit += 0.01;
-        Lower_limit_condition = get_von_Zeipel_cylinder_condition(this->von_Zeipel_cylinder_condition_wrapper_params.Metric, Lower_r_limit);
+        Upper_r_limit = (Lower_r_limit + Upper_r_limit) / 2;
+
+        Upper_limit_condition = get_von_Zeipel_cylinder_condition(this->von_Zeipel_cylinder_condition_wrapper_params.Metric, 
+                                                                  Upper_r_limit, 
+                                                                  this->von_Zeipel_cylinder_condition_wrapper_params.r_0_offset,
+                                                                  this->von_Zeipel_cylinder_condition_wrapper_params.n_roots_discarded);
 
     }
 
@@ -255,7 +270,12 @@ double Disk_model_type::get_disk_ang_momentum_profile(const double* const Local_
 
     };
 
-    return this->get_disk_eq_ang_momentum_profile(gsl_root_fsolver_root(this->Root_finder));
+    /* This offset array keeps track of all the roots found so far.
+       Some are unphysical and I deal with them by dividing the cylinder condition by (r_0 - r_0_offset) 
+       in order to remove these roots from the problem. This _should_ in theory guarantee that we converge to the physical root. */
+    this->von_Zeipel_cylinder_condition_wrapper_params.r_0_offset[this->von_Zeipel_cylinder_condition_wrapper_params.n_roots_discarded] = this->Root_finder->root;
+
+    return this->get_disk_eq_ang_momentum_profile(this->Root_finder->root);
 
 }
 
@@ -264,9 +284,11 @@ void Disk_model_type::get_density_and_temperature(const double* const State_Vect
 
     Disk_profile_parameters_type Density_profile_params{}, Temperature_profile_params{};
 
-    const double& Upper_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[this->s_Disk_params.Numerical_disk_params.R_coord_grid_size - 1];
+    const double& Upper_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[this->s_Disk_params.Numerical_disk_params.r_grid_size - 1];
     const double& Lower_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[0];
-    const double& Upper_z_limit = this->s_Disk_params.Numerical_disk_params.Z_coord_grid[this->s_Disk_params.Numerical_disk_params.Z_coord_grid_size - 1];
+
+    const double& Upper_theta_limit = this->s_Disk_params.Numerical_disk_params.Theta_coord_grid[this->s_Disk_params.Numerical_disk_params.theta_grid_size - 1];
+    const double& Lower_theta_limit = this->s_Disk_params.Numerical_disk_params.Theta_coord_grid[0];
 
     const double& Gamma = this->s_Disk_params.Numerical_disk_params.Density_Polytrope_index;
 
@@ -276,18 +298,19 @@ void Disk_model_type::get_density_and_temperature(const double* const State_Vect
 
         /* ------------------------------------------------ Get the density profile ------------------------------------------------ */
 
-        if (State_Vector[e_r] > Upper_r_limit or State_Vector[e_r] < Lower_r_limit or std::abs(cos(State_Vector[e_theta])) > Upper_z_limit) {
+        if (State_Vector[e_r] > Upper_r_limit or State_Vector[e_r] < Lower_r_limit or State_Vector[e_theta] > Upper_theta_limit or State_Vector[e_theta] < Lower_theta_limit) {
 
             p_Emission_medium_state->Density = 0.0;
 
         }
         else {
             
-            p_Emission_medium_state->Density = std::abs(gsl_spline2d_eval(this->Spline_instance_density,
-                                                                          State_Vector[e_r],
-                                                                          abs(cos(State_Vector[e_theta])),
-                                                                          this->Radial_interp_accelerator,
-                                                                          this->Theta_interp_accelerator));
+            /* Depending on the interpolation scheme, this could give very small negative values near the edge of the disk. */
+            p_Emission_medium_state->Density = fabs(gsl_spline2d_eval(this->Spline_instance_density,
+                                                                      State_Vector[e_r],
+                                                                      State_Vector[e_theta],
+                                                                      this->Radial_interp_accelerator,
+                                                                      this->Theta_interp_accelerator));
 
         }
 
@@ -494,7 +517,7 @@ bool Disk_model_type::is_inside_disk(const double* const State_Vector, Emission_
 
     this->get_density_and_temperature(State_Vector, Disk_State);
 
-    return (Disk_State->Density / this->s_Disk_params.Max_disk_density > this->s_Disk_params.Threshold_relative_density);
+    return (Disk_State->Density / this->s_Disk_params.Disk_central_density > this->s_Disk_params.Threshold_relative_density);
 
 }
 
@@ -540,7 +563,7 @@ void Disk_model_type::get_numerical_mag_field(const double* const Local_State_Ve
     Emission_medium_state->Magnetic_fields.B_field_plasma_frame[e_phi] = sqrt(2 * Mag_pressure / Normalization);
     Emission_medium_state->Magnetic_fields.B_field_plasma_frame[e_t] = Ang_momentum * Emission_medium_state->Magnetic_fields.B_field_plasma_frame[e_phi];
 
-    double B_vec_norm = sqrt(get_4vec_dot_product(Emission_medium_state->Magnetic_fields.B_field_plasma_frame, 
+    double B_vec_norm = sqrt(get_4vec_dot_product(Emission_medium_state->Magnetic_fields.B_field_plasma_frame,
                                                   Emission_medium_state->Magnetic_fields.B_field_plasma_frame, 
                                                   p_Metric->Metric, 
                                                   Tensor_type_enums::Contravariant));
@@ -548,8 +571,7 @@ void Disk_model_type::get_numerical_mag_field(const double* const Local_State_Ve
     Emission_medium_state->Magnetic_fields.B_field_plasma_frame[e_phi] /= B_vec_norm;
     Emission_medium_state->Magnetic_fields.B_field_plasma_frame[e_t] /= B_vec_norm;
 
-
-    Emission_medium_state->Magnetic_fields.B_field_plasma_frame_norm = sqrt(2 * Mag_pressure * Constants::conversions::pressure_geom_to_cgs) / this->p_Sim_Context->p_Init_Conditions->central_object_mass;
+    Emission_medium_state->Magnetic_fields.B_field_plasma_frame_norm = sqrt(2 * 4 * std::numbers::pi * Mag_pressure * Constants::conversions::pressure_geom_to_cgs) / this->p_Sim_Context->p_Init_Conditions->central_object_mass;
 
 }
 
@@ -723,11 +745,22 @@ const double* const Disk_model_type::get_disk_velocity(const double* const Local
         break;
 
     case Velocity_enums::e_von_Zeipel_cylinder:
+        
+        for (int root_attempt = 0; root_attempt < 10; root_attempt++) {
 
-        ell = this->get_disk_ang_momentum_profile(Local_State_Vector);
+            ell = this->get_disk_ang_momentum_profile(Local_State_Vector);
 
-        u_t = -1.0 / sqrt(-(inv_metric[e_t][e_t] - 2 * inv_metric[e_t][e_phi] * ell + inv_metric[e_phi][e_phi] * ell * ell));
-        u_phi = -u_t * ell;
+            u_t = -1.0 / sqrt(-(inv_metric[e_t][e_t] - 2 * inv_metric[e_t][e_phi] * ell + inv_metric[e_phi][e_phi] * ell * ell));
+            u_phi = -u_t * ell;
+
+            if (!isnan(u_t)) { break;}
+
+            this->von_Zeipel_cylinder_condition_wrapper_params.n_roots_discarded++;
+
+        }
+
+        memset(this->von_Zeipel_cylinder_condition_wrapper_params.r_0_offset, 0, 10 * sizeof(double));
+        this->von_Zeipel_cylinder_condition_wrapper_params.n_roots_discarded = 0;
 
         /* Convert to contravariant components to compute the circular velocity profile */
         this->Disk_Velocity[e_t] = inv_metric[e_t][e_t] * u_t + inv_metric[e_t][e_phi] * u_phi;

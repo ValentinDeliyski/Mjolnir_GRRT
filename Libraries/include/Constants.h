@@ -62,6 +62,7 @@ namespace Constants {
 
     namespace thresholds {
 
+        constexpr double min_pol_abs_coeff = 1e-60;
         constexpr double min_intensity = 1e-40;
 
     }
