@@ -1,11 +1,13 @@
-#include "Hotspot_Models.h"
+#include "Hotspot/Hotspot_Models.h"
 
-Hotspot_model_type::Hotspot_model_type(Simulation_Context_type* p_Sim_Context) {
+Hotspot_model_type::Hotspot_model_type(Hotspot_model_parameters_type Hotspot_params,
+                                       std::shared_ptr<Spacetime_Base_Class> p_Spacetime) {
 
-    if (nullptr != p_Sim_Context) {
+    if (nullptr != p_Spacetime) {
 
-        this->s_Hotspot_params = p_Sim_Context->p_Init_Conditions->Hotspot_params;
-        this->p_Spacetime = p_Sim_Context->p_Spacetime;
+        this->p_Spacetime = p_Spacetime;
+        this->s_Hotspot_params = Hotspot_params;
+
     }
     else { throw std::runtime_error("Could not load the hotspot parameter struct! \n"); }
 
@@ -17,9 +19,185 @@ Hotspot_model_type::Hotspot_model_type(Simulation_Context_type* p_Sim_Context) {
 
     this->Velocity_validity_flag = true;
 
+    this->Propagate_hotspot_position();
+
 }
 
-double* Hotspot_model_type::get_hotspot_velocity(const double* const Local_State_Vector) {
+void Hotspot_model_type::Propagate_hotspot_position() {
+
+    this->Hotspot_position_log = std::make_unique<double[]>(this->s_Hotspot_params.Max_step_count * 3);
+    this->Coord_time_log = std::make_unique<double[]>(this->s_Hotspot_params.Max_step_count);
+
+    if (RK78_Fehlberg != this->s_Hotspot_params.e_Position_integrator and 
+        RK78_DP != this->s_Hotspot_params.e_Position_integrator and 
+        RK54 != this->s_Hotspot_params.e_Position_integrator) {
+
+        throw std::runtime_error("Wrong active integrator in Hotspot_model_type::Propagate_hotspot_position(!");
+
+    }
+
+    auto Step_controller = Step_controller_class(this->s_Hotspot_params.s_Position_step_controller_params);
+
+    double ThreeVelocity_log[3 * RK_Integrator_tables::Table_size]{};
+
+    int RK_size = RK_Integrator_tables::RK78_DP::Stage_num;
+    auto Stage_coeff = RK_Integrator_tables::RK78_DP::Coeff_deriv;
+    auto Main_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_main;
+    auto Embedded_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_embeded;
+    auto Coord_time_coeffs = RK_Integrator_tables::RK78_DP::Coeff_var;
+
+    if (RK78_Fehlberg == this->s_Hotspot_params.e_Position_integrator) {
+
+        Stage_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_embeded;
+        Coord_time_coeffs = RK_Integrator_tables::RK78_Fehlberg::Coeff_var;
+
+    }
+    else if (RK54 == this->s_Hotspot_params.e_Position_integrator) {
+
+        Stage_coeff = RK_Integrator_tables::RK54::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK54::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK54::Coeff_test_embeded;
+
+        RK_size = RK_Integrator_tables::RK54::Stage_num;
+
+    }
+
+    double Coord_time = this->s_Hotspot_params.Profile_params.Injection_time;
+    double Position[3] = { this->Current_Position.Distance,
+                           this->Current_Position.Inclination,
+                           this->Current_Position.Azimuth };
+
+    memcpy(this->Hotspot_position_log.get(), Position, 3 * sizeof(double));
+    this->Coord_time_log[0] = Coord_time;
+
+    double state_error[3]{};
+    double temp_State_vector[3]{};
+    double New_State_vector_main[3]{};
+    double New_State_vector_embeded[3]{};
+
+    double* Current_fourVelocity = nullptr;
+
+    bool Continue_integration = false;
+    size_t Integration_count = 0;
+
+    while (Coord_time < this->s_Hotspot_params.Profile_params.Injection_time + this->s_Hotspot_params.Profile_params.Lifetime and
+           Integration_count < this->s_Hotspot_params.Max_step_count and 
+           Position[e_r - 1] - this->p_Spacetime->get_surface_point(Position[e_theta - 1]) > 1e-1 and
+           this->Velocity_validity_flag) {
+
+        for (size_t iteration = 0; iteration < RK_size; iteration++) {
+
+            memcpy(temp_State_vector, Position, 3 * sizeof(double));
+
+            for (size_t state_idx = 0; state_idx < 3; state_idx++) {
+
+                for (size_t derivative_idx = 0; derivative_idx < iteration; derivative_idx++) {
+
+                    temp_State_vector[state_idx] -= Step_controller.step * Stage_coeff[iteration][derivative_idx] * ThreeVelocity_log[state_idx + derivative_idx * 3];
+
+                }
+            }
+
+            double temp_State_vector_w_time[4] = { Coord_time + Coord_time_coeffs[iteration] * Step_controller.step ,
+                                                   temp_State_vector[e_r - 1],
+                                                   temp_State_vector[e_theta - 1],
+                                                   temp_State_vector[e_phi - 1] };
+
+            Current_fourVelocity = this->get_hotspot_velocity(temp_State_vector_w_time);
+
+            if (not this->Velocity_validity_flag) { 
+                
+                std::cout << std::format("WRNING: Invalid hotspot velocity at r = {}, theta = {}, phi = {}", 
+                                          temp_State_vector[e_r - 1], 
+                                          temp_State_vector[e_theta - 1], 
+                                          temp_State_vector[e_phi - 1]);
+                
+                continue; 
+            
+            }
+
+            /* The -1 offset is because I only want to store the threevelocity dr/dt, dtheta/dt and dphi/dt in this log. My enums are setup for
+               e_r being the second elements in the state arrays, so I have to offset it back by one. */
+            ThreeVelocity_log[iteration * 3 + e_r - 1] = Current_fourVelocity[e_r] / Current_fourVelocity[e_t];
+            ThreeVelocity_log[iteration * 3 + e_theta - 1] = Current_fourVelocity[e_theta] / Current_fourVelocity[e_t];
+            ThreeVelocity_log[iteration * 3 + e_phi - 1] = Current_fourVelocity[e_phi] / Current_fourVelocity[e_t];
+
+        }
+
+        for (size_t state_idx = 0; state_idx < 3; state_idx++) {
+
+            New_State_vector_main[state_idx] = Position[state_idx];
+            New_State_vector_embeded[state_idx] = Position[state_idx];
+
+            for (size_t derivative_idx = 0; derivative_idx < RK_size; derivative_idx++) {
+
+                New_State_vector_main[state_idx] -= Step_controller.step * Main_solution_coeff[derivative_idx] * ThreeVelocity_log[state_idx + derivative_idx * 3];
+                New_State_vector_embeded[state_idx] -= Step_controller.step * Embedded_solution_coeff[derivative_idx] * ThreeVelocity_log[state_idx + derivative_idx * 3];
+
+            }
+
+            state_error[state_idx] = New_State_vector_main[state_idx] - New_State_vector_embeded[state_idx];
+
+        }
+
+        Step_controller.update_state_errors(New_State_vector_main, state_error, this->s_Hotspot_params.e_Position_integrator, 3);
+
+        if (Step_controller.current_err < 1.0 or !Step_controller.Parameters.Use_adaptive_step) {
+
+            Continue_integration = true;
+            Integration_count++;
+
+        }
+        else {
+
+            Continue_integration = false;
+
+        }
+
+        Step_controller.update_step(New_State_vector_main[e_r], false);
+
+        if (Continue_integration) {
+
+            Coord_time += Step_controller.step;
+
+            memcpy(Position, New_State_vector_main, 3 * sizeof(double));
+            memcpy(this->Hotspot_position_log.get() + Integration_count * 3, Position, 3 * sizeof(double));
+            this->Coord_time_log[Integration_count] = Coord_time;
+        }
+
+    }
+
+    std::unique_ptr<double[]> Hotspot_position_log_formatted[3];
+
+    for (size_t idx = 0; idx < 3; idx++) {
+
+        Hotspot_position_log_formatted[idx] = std::make_unique<double[]>(Integration_count + 1);
+
+    }
+
+    for (size_t log_idx = 0; log_idx < Integration_count + 1; log_idx++) {
+
+        for (int component_idx = 0; component_idx < 3; component_idx++) {
+
+            Hotspot_position_log_formatted[component_idx][Integration_count - log_idx] = this->Hotspot_position_log[component_idx + log_idx * 3];
+
+        }
+    }
+
+    for (size_t idx = 0; idx < 3; idx++) {
+
+        this->p_Hotspot_position_spline_instance[idx] = gsl_spline_alloc(gsl_interp_cspline, Integration_count + 1);
+        gsl_spline_init(this->p_Hotspot_position_spline_instance[idx], this->Coord_time_log.get(), Hotspot_position_log_formatted[idx].get(), Integration_count + 1);
+
+    }
+
+    this->p_Spline_accelerator = gsl_interp_accel_alloc();
+
+}
+
+double* const Hotspot_model_type::get_hotspot_velocity(const double* const Local_State_Vector) {
 
     double Hotspot_State_Vector[e_Dynamic_state_size]{};
 
@@ -67,38 +245,36 @@ double* Hotspot_model_type::get_hotspot_velocity(const double* const Local_State
 
 }
 
-Hotspot_position_type Hotspot_model_type::get_hotspot_position(const double* const Local_State_Vector) {
+Hotspot_position_type Hotspot_model_type::get_hotspot_position(const double Coord_time) {
 
-    /* The entire hotspot is supposed to move with the angular velocity of its center, 
-       so here I just get the velocity of the center. The call to get_hotspot_velocity() updates
-       the velocity internally in the this->Current_Velocity variable. */
+    if (Coord_time - this->s_Hotspot_params.Profile_params.Injection_time < 0 or 
+        Coord_time - this->s_Hotspot_params.Profile_params.Injection_time > this->s_Hotspot_params.Profile_params.Lifetime) {
 
-    double Hotspot_State_Vector[e_Dynamic_state_size] = { Local_State_Vector[e_t],
-                                                          this->Current_Position.Distance, 
-                                                          this->Current_Position.Inclination, 
-                                                          this->Current_Position.Azimuth };
+        memset(&this->Current_Position, 0, sizeof(Hotspot_position_type));
 
-    this->get_hotspot_velocity(Hotspot_State_Vector);
+        this->Current_Position.Validity_flag = false;
+   
+    }
+    else {
 
-    if (false == this->Velocity_validity_flag) { return this->Current_Position; }
+        this->Current_Position.Distance = gsl_spline_eval(this->p_Hotspot_position_spline_instance[e_r - 1], Coord_time, this->p_Spline_accelerator);
+        this->Current_Position.Inclination = gsl_spline_eval(this->p_Hotspot_position_spline_instance[e_theta - 1], Coord_time, this->p_Spline_accelerator);
+        this->Current_Position.Azimuth = gsl_spline_eval(this->p_Hotspot_position_spline_instance[e_phi - 1], Coord_time, this->p_Spline_accelerator);
 
-    const double Hotspot_ang_velocity = this->Current_Velocity[e_phi] / this->Current_Velocity[e_t];
+        double sin_hotspot_inclination = sin(this->Current_Position.Inclination);
 
-    this->Current_Position.Distance    = this->s_Hotspot_params.Init_Position[e_r];
-    this->Current_Position.Inclination = this->s_Hotspot_params.Init_Position[e_theta];
-    this->Current_Position.Azimuth     = this->s_Hotspot_params.Init_Position[e_phi] + Hotspot_ang_velocity * Local_State_Vector[e_t];
+        this->Current_Position.x = this->Current_Position.Distance * sin_hotspot_inclination * cos(this->Current_Position.Azimuth);
+        this->Current_Position.y = this->Current_Position.Distance * sin_hotspot_inclination * sin(this->Current_Position.Azimuth);
+        this->Current_Position.z = this->Current_Position.Distance * cos(this->Current_Position.Inclination);
 
-   double sin_hotspot_inclination = sin(this->Current_Position.Inclination);
-
-   this->Current_Position.x = this->Current_Position.Distance * sin_hotspot_inclination * cos(this->Current_Position.Azimuth);
-   this->Current_Position.y = this->Current_Position.Distance * sin_hotspot_inclination * sin(this->Current_Position.Azimuth);
-   this->Current_Position.z = this->Current_Position.Distance * cos(this->Current_Position.Inclination);
+        this->Current_Position.Validity_flag = true;
+    }
 
     return this->Current_Position;
 
 }
 
-double Hotspot_model_type::get_hotspot_profile(const Hotspot_profile_parameters_type* const p_Profile_parameters,
+double Hotspot_model_type::get_hotspot_profile(const Hotspot_profile_f_args_type* const p_Profile_parameters,
                                                Profile_enums e_Profile_type) const {
 
     double exponent_term{};
@@ -129,9 +305,9 @@ double Hotspot_model_type::get_hotspot_profile(const Hotspot_profile_parameters_
 void Hotspot_model_type::get_density_and_temperature(const double* const State_Vector,
                                                      Emission_medium_state_type* const p_Emission_medium_state) {
 
-    Hotspot_position_type Hotspot_position = this->get_hotspot_position(State_Vector);
+    Hotspot_position_type Hotspot_position = this->get_hotspot_position(State_Vector[e_t]);
 
-    if (false == this->Velocity_validity_flag) {
+    if (not Hotspot_position.Validity_flag) {
 
         p_Emission_medium_state->Density = 0;
         p_Emission_medium_state->Temperature = 0;
@@ -151,7 +327,7 @@ void Hotspot_model_type::get_density_and_temperature(const double* const State_V
                                                  + (Hotspot_position.y - y_photon) * (Hotspot_position.y - y_photon)
                                                  + (Hotspot_position.z - z_photon) * (Hotspot_position.z - z_photon));
 
-    Hotspot_profile_parameters_type Profile_prameters{};
+    Hotspot_profile_f_args_type Profile_prameters{};
 
     /* ======================= The spatial part of the density profile ======================= */
 
@@ -173,7 +349,7 @@ void Hotspot_model_type::get_density_and_temperature(const double* const State_V
 
     Profile_prameters.Gaussian_variable = State_Vector[e_t];
     Profile_prameters.Gaussian_spread = this->s_Hotspot_params.Profile_params.Temporal_gaussian_spread;
-    Profile_prameters.Gaussian_mean   = -this->s_Hotspot_params.Profile_params.Coord_time_offset;
+    Profile_prameters.Gaussian_mean   = -this->s_Hotspot_params.Profile_params.Rel_t_at_max_density;
 
     double Temporal_profile = this->get_hotspot_profile(&Profile_prameters, e_Gaussian);
 
@@ -248,21 +424,21 @@ void Hotspot_model_type::get_magnetic_field(const double* const Local_State_Vect
 
     const double& r = Local_State_Vector[e_r];
 
-    const double& Power = this->s_Hotspot_params.Mag_field_power;
-    const double& B_0 = this->s_Hotspot_params.Mag_field_B_0;
-    const double& r_0 = this->s_Hotspot_params.Mag_field_r_0;
+    const double& Power = this->s_Hotspot_params.Profile_params.Mag_field_params.Mag_field_power;
+    const double& B_0 = this->s_Hotspot_params.Profile_params.Mag_field_params.Mag_field_B_0;
+    const double& r_0 = this->s_Hotspot_params.Profile_params.Mag_field_params.Mag_field_r_0;
 
     /* ====================================================================================== */
 
     B_eulerian[e_t] = 0.0;
 
-    switch (this->s_Hotspot_params.e_Mag_field_geometry) {
+    switch (this->s_Hotspot_params.Profile_params.Mag_field_params.e_Mag_field_geometry) {
 
     case Constant:
 
-        B_eulerian[e_r]     = this->s_Hotspot_params.Mag_field_geometry[e_r - 1];
-        B_eulerian[e_theta] = this->s_Hotspot_params.Mag_field_geometry[e_theta - 1];
-        B_eulerian[e_phi]   = this->s_Hotspot_params.Mag_field_geometry[e_phi - 1];
+        B_eulerian[e_r]     = this->s_Hotspot_params.Profile_params.Mag_field_params.Mag_field_geometry[e_r - 1];
+        B_eulerian[e_theta] = this->s_Hotspot_params.Profile_params.Mag_field_params.Mag_field_geometry[e_theta - 1];
+        B_eulerian[e_phi]   = this->s_Hotspot_params.Profile_params.Mag_field_params.Mag_field_geometry[e_phi - 1];
 
         break;
 
@@ -323,11 +499,11 @@ void Hotspot_model_type::get_magnetic_field(const double* const Local_State_Vect
 
     }
 
-    switch (this->s_Hotspot_params.e_Mag_field_magnitude_profile) {
+    switch (this->s_Hotspot_params.Profile_params.Mag_field_params.e_Mag_field_magnitude_profile) {
 
     case Magnetization_based:
 
-        B_plasma_norm = sqrt(this->s_Hotspot_params.Magnetization * Constants::cgs::c_light * Constants::cgs::c_light * Emission_medium_state->Density * Constants::cgs::m_proton * 4 * std::numbers::pi);
+        B_plasma_norm = sqrt(this->s_Hotspot_params.Profile_params.Mag_field_params.Magnetization * Constants::cgs::c_light * Constants::cgs::c_light * Emission_medium_state->Density * Constants::cgs::m_proton * 4 * std::numbers::pi);
         break;
 
     case Power_law_based:

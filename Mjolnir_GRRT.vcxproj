@@ -19,7 +19,8 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Libraries\include\Disk_Models.h" />
+    <ClInclude Include="Libraries\include\Accretion_disk\Disk_Models.h" />
+    <ClInclude Include="Libraries\include\Accretion_disk\Disk_Structs.h" />
     <ClInclude Include="Libraries\include\Emission_integrator.h" />
     <ClInclude Include="Libraries\include\glad\glad.h" />
     <ClInclude Include="Libraries\include\GLFW\glfw3.h" />
@@ -290,11 +291,13 @@
     <ClInclude Include="Libraries\include\gsl\gsl_version.h" />
     <ClInclude Include="Libraries\include\gsl\gsl_wavelet.h" />
     <ClInclude Include="Libraries\include\gsl\gsl_wavelet2d.h" />
-    <ClInclude Include="Libraries\include\Hotspot_Models.h" />
+    <ClInclude Include="Libraries\include\Hotspot\Hotspot_Models.h" />
+    <ClInclude Include="Libraries\include\Hotspot\Hotspot_Structs.h" />
     <ClInclude Include="Libraries\include\Input_parser.h" />
     <ClInclude Include="Libraries\include\Integrators.h" />
+    <ClInclude Include="Libraries\include\Integrator_Structs.h" />
     <ClInclude Include="Libraries\include\KHR\khrplatform.h" />
-    <ClInclude Include="Libraries\include\Model_Structs.h" />
+    <ClInclude Include="Libraries\include\Common_Model_Structs.h" />
     <ClInclude Include="Libraries\include\Novikov_Thorne_model.h" />
     <ClInclude Include="Libraries\include\rapidcsv.h" />
     <ClInclude Include="Libraries\include\Spacetimes.h" />
@@ -410,11 +413,11 @@
     <LibraryPath>Libraries\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <IncludePath>Libraries\include\gsl;Libraries\include;$(IncludePath)</IncludePath>
+    <IncludePath>Libraries\include\gsl;Libraries\include;Libraries\include\External;$(IncludePath)</IncludePath>
     <LibraryPath>Libraries\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <IncludePath>Libraries\include;$(IncludePath)</IncludePath>
+    <IncludePath>Libraries\include\External;Libraries\include;$(IncludePath)</IncludePath>
     <LibraryPath>Libraries\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">

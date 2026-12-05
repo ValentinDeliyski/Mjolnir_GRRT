@@ -162,7 +162,9 @@ class Hotspot_model():
                  "Inclination",
                  "Azimuth",
                  "Magnetization",
-                 "Threshold_relative_density")
+                 "Threshold_relative_density",
+                 "Injection_time",
+                 "Lifetime")
 
 class Metric_parameters():
 
@@ -352,7 +354,7 @@ class Simulation_configurator:
         self.emission_integrator.Rad_Transfer_Integrator_type = Rad_Transfer_Integrator_type
         self.emission_integrator.Parallel_Transport_Integrator_type = Parallel_Transport_Integrator_type
 
-    def _configure_observer(self, Init_time:dict[str, float | str] = {"Value": 0, "Unit": "[M]"},
+    def _configure_observer(self, Init_time: dict[str, float | str] = {"Value": 0, "Unit": "[M]"},
                                   Distance: dict[str, float | str] = {"Value": 1e4, "Unit": "[M]"},
                                   Inclination: dict[str, float | str] = {"Value": 160 / 180 * pi, "Unit": "[Rad]"},
                                   Azimuth: dict[str, float | str] = {"Value": 0.0, "Unit": "[Rad]"},
@@ -622,7 +624,9 @@ class Simulation_configurator:
                                        Distance: dict[str, float | str] = {"Value": 8.0, "Unit": "[M]"},
                                        Inclination: dict[str, float | str] = {"Value": pi / 2,  "Unit": "[Rad]"},
                                        Azimuth: dict[str, float | str] = {"Value": 0,  "Unit": "[Rad]"},
-                                       Threshold_relative_density: dict[str, float | str] = {"Value": 1e-3,  "Unit": "[-]"}):
+                                       Threshold_relative_density: dict[str, float | str] = {"Value": 1e-3,  "Unit": "[-]"},
+                                       Injection_time: dict[str, float | str] = {"Value": -1e4 - 200,  "Unit": "[M]"},
+                                       Lifetime: dict[str, float | str] = {"Value": 400,  "Unit": "[M]"},):
 
         self.hotspot_model = Hotspot_model()
         self.hotspot_model.Enabled_flag = Enabled_flag
@@ -658,6 +662,8 @@ class Simulation_configurator:
         self.hotspot_model.Inclination        = Inclination       
         self.hotspot_model.Azimuth            = Azimuth           
         self.hotspot_model.Magnetization      = Magnetization     
+        self.hotspot_model.Injection_time     = Injection_time
+        self.hotspot_model.Lifetime           = Lifetime
         
         self.hotspot_model.Threshold_relative_density = Threshold_relative_density         
 
@@ -837,7 +843,7 @@ class Simulation_configurator:
                                                                                      Sphere_slots + 
                                                                                      Hybrid_density_slots +
                                                                                      Hybrid_temperature_slots + 
-                                                                                   ["Radial_velocity_fraction", "Enabled_flag"]]
+                                                                                    ["Radial_velocity_fraction", "Enabled_flag"]]
         
         Hotspot_subelement = ET.SubElement(XML_root_node, "Hotspot", attrib = {"Enabled_Flag": "{}".format(self.hotspot_model.Enabled_flag["Value"])}) 
         

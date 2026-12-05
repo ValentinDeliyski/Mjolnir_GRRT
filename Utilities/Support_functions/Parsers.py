@@ -371,7 +371,7 @@ class Simulation_Parser():
         header = ("SRC: M87 \n"                   + 
                   "RA: 12 h 30 m 49.3920 s \n"    +
                   "DEC: 12 deg 23 m 27.9600 s \n" +
-                  "MJD: 58211.000000 \n"          + 
+                  "MJD: 57850 \n"          + 
                   "RF: {} GHz \n".format(Obs_frequency / 1e9)    +
                   "FOVX: {} pix 0.000110 as \n".format(X_resolution) +
                   "FOVY: {} pix 0.000110 as \n".format(Y_resolution) +
@@ -497,7 +497,7 @@ class Units_class():
     PLANCK_SI: float    = 6.62607015e-34
 
     M_SUN_SI: float     = 1.988475e30
-    M_M87_BH_SI: float  = 6.5e9 * M_SUN_SI
+    M_M87_BH_SI: float  = 6.2e9 * M_SUN_SI
     M_SGRA_BH_SI: float = 4.297e6 * M_SUN_SI
     
     """ ================== Time conversions ================== """

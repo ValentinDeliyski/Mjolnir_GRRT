@@ -4,7 +4,7 @@
 #include "Enumerations.h"
 #include "General_GR_functions.h"
 #include "General_math_functions.h"
-#include "gsl/gsl_integration.h"
+#include <gsl/gsl_integration.h>
 
 class Novikov_Thorne_Model_class {
 

@@ -84,30 +84,30 @@ void Emission_Integrator_class::Run_Runge_Kutta_Stokes_Vector(const double Start
 
     }
 
-    memset(this->Rad_Transfer_RHS_log, 0, sizeof(double) * RK78_size * e_Stokes_param_num);
+    memset(this->Rad_Transfer_RHS_log, 0, sizeof(double) * RK_Integrator_tables::Table_size * e_Stokes_param_num);
 
-    int RK_size = RK78_size;
-    auto Stage_coeff = this->RK78_DP_Coeff_deriv;
-    auto Main_solution_coeff = this->RK78_DP_Coeff_sol_main;
-    auto Embedded_solution_coeff = this->RK78_DP_Coeff_sol_embeded;
-    auto Affine_param_coeff = this->RK78_DP_Coeff_affine_param;
+    int RK_size = RK_Integrator_tables::RK78_DP::Stage_num;
+    auto Stage_coeff = RK_Integrator_tables::RK78_DP::Coeff_deriv;
+    auto Main_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_main;
+    auto Embedded_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_embeded;
+    auto Affine_param_coeff = RK_Integrator_tables::RK78_DP::Coeff_var;
 
     if (RK78_Fehlberg == this->e_Active_rad_transfer_integrator) {
 
-        Stage_coeff = this->RK78_Fhelberg_Coeff_deriv;
-        Main_solution_coeff = this->RK78_Fhelberg_Coeff_sol_main;
-        Embedded_solution_coeff = this->RK78_Fhelberg_Coeff_sol_embeded;
-        Affine_param_coeff = this->RK78_Fhelberg_Coeff_affine_param;
+        Stage_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_embeded;
+        Affine_param_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_var;
 
     }
     else if (RK54 == this->e_Active_rad_transfer_integrator) {
 
-        Stage_coeff = this->RK54_Coeff_deriv;
-        Main_solution_coeff = this->RK54_Coeff_sol_main;
-        Embedded_solution_coeff = this->RK54_Coeff_test_embeded;
-        Affine_param_coeff = this->RK54_Coeff_affine_param;
+        Stage_coeff = RK_Integrator_tables::RK54::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK54::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK54::Coeff_test_embeded;
+        Affine_param_coeff = RK_Integrator_tables::RK54::Coeff_var;
 
-        RK_size = RK54_size;
+        RK_size = RK_Integrator_tables::RK54::Stage_num;
 
     }
 
@@ -317,30 +317,30 @@ void Emission_Integrator_class::Propagate_Polarization_Vector(const double Start
 
     }
 
-    memset(this->Parallel_Transport_RHS_log, 0, sizeof(std::complex<double>) * RK78_size * e_Stokes_param_num);
+    memset(this->Parallel_Transport_RHS_log, 0, sizeof(std::complex<double>) * RK_Integrator_tables::Table_size * e_Stokes_param_num);
 
-    int RK_size = RK78_size;
-    auto Stage_coeff = this->RK78_DP_Coeff_deriv;
-    auto Main_solution_coeff = this->RK78_DP_Coeff_sol_main;
-    auto Embedded_solution_coeff = this->RK78_DP_Coeff_sol_embeded;
-    auto Affine_param_coeff = this->RK78_DP_Coeff_affine_param;
+    int RK_size = RK_Integrator_tables::RK78_DP::Stage_num;
+    auto Stage_coeff = RK_Integrator_tables::RK78_DP::Coeff_deriv;
+    auto Main_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_main;
+    auto Embedded_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_embeded;
+    auto Affine_param_coeff = RK_Integrator_tables::RK78_DP::Coeff_var;
 
-    if (RK78_Fehlberg == this->e_Active_parallel_transport_integrator) {
+    if (RK78_Fehlberg == this->e_Active_rad_transfer_integrator) {
 
-        Stage_coeff = this->RK78_Fhelberg_Coeff_deriv;
-        Main_solution_coeff = this->RK78_Fhelberg_Coeff_sol_main;
-        Embedded_solution_coeff = this->RK78_Fhelberg_Coeff_sol_embeded;
-        Affine_param_coeff = this->RK78_Fhelberg_Coeff_affine_param;
+        Stage_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_embeded;
+        Affine_param_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_var;
 
     }
-    else if (RK54 == this->e_Active_parallel_transport_integrator) {
+    else if (RK54 == this->e_Active_rad_transfer_integrator) {
 
-        Stage_coeff = this->RK54_Coeff_deriv;
-        Main_solution_coeff = this->RK54_Coeff_sol_main;
-        Embedded_solution_coeff = this->RK54_Coeff_test_embeded;
-        Affine_param_coeff = this->RK54_Coeff_affine_param;
+        Stage_coeff = RK_Integrator_tables::RK54::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK54::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK54::Coeff_test_embeded;
+        Affine_param_coeff = RK_Integrator_tables::RK54::Coeff_var;
 
-        RK_size = RK54_size;
+        RK_size = RK_Integrator_tables::RK54::Stage_num;
 
     }
 

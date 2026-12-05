@@ -2,7 +2,7 @@
 #define _USE_MATH_DEFINES
 #include "IO_files.h"
 #include "Constants.h"
-#include "Disk_models.h"
+#include "Accretion_disk/Disk_models.h"
 #include "Spacetimes.h"
 #include <filesystem>
 #include <iostream>
@@ -431,14 +431,14 @@ void File_manager_class::write_hotspot_metadata(std::ofstream* Output_file) {
                  << this->p_Initial_Conditions->Hotspot_params.Init_Position[e_phi] * 180.0 / M_PI
                  << "\n";
 
-    *Output_file << "Coordinate time offset [M]: " << this->p_Initial_Conditions->Hotspot_params.Profile_params.Coord_time_offset - this->p_Initial_Conditions->Observer_params.distance << "\n";
+    *Output_file << "Relative coord t at max density [M]: " << this->p_Initial_Conditions->Hotspot_params.Profile_params.Rel_t_at_max_density << "\n";
 
 
     *Output_file << "--------------------------- Magnetic field parameters " << "\n";
 
-    *Output_file << "Hotspot Magnetization [-]: " << this->p_Initial_Conditions->Hotspot_params.Magnetization << "\n";
+    *Output_file << "Hotspot Magnetization [-]: " << this->p_Initial_Conditions->Hotspot_params.Profile_params.Mag_field_params.Magnetization << "\n";
 
-    switch (this->p_Initial_Conditions->Hotspot_params.e_Mag_field_geometry) {
+    switch (this->p_Initial_Conditions->Hotspot_params.Profile_params.Mag_field_params.e_Mag_field_geometry) {
 
     case Toroidal:
 
@@ -452,10 +452,10 @@ void File_manager_class::write_hotspot_metadata(std::ofstream* Output_file) {
 
     case Constant:
 
-        *Output_file << "Hotspot Magnetic field geometry: [" << this->p_Initial_Conditions->Hotspot_params.Mag_field_geometry[e_r - 1] << " "
-                                                     << this->p_Initial_Conditions->Hotspot_params.Mag_field_geometry[e_theta - 1] << " "
-                                                     << this->p_Initial_Conditions->Hotspot_params.Mag_field_geometry[e_phi - 1] << "]"
-                                                     << "\n";
+        *Output_file << "Hotspot Magnetic field geometry: [" << this->p_Initial_Conditions->Hotspot_params.Profile_params.Mag_field_params.Mag_field_geometry[e_r - 1] << " "
+                                                             << this->p_Initial_Conditions->Hotspot_params.Profile_params.Mag_field_params.Mag_field_geometry[e_theta - 1] << " "
+                                                             << this->p_Initial_Conditions->Hotspot_params.Profile_params.Mag_field_params.Mag_field_geometry[e_phi - 1] << "]"
+                                                             << "\n";
         break;
 
     }

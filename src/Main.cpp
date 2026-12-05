@@ -103,12 +103,10 @@ int main(int argument_count, char** cmd_line_args) {
 
         Simulation_Context_type s_Sim_Context{};
 
-        s_Sim_Context.p_Init_Conditions = std::make_shared<Initial_conditions_type>(Initial_conditions_type());
+        s_Sim_Context.p_Init_Conditions = std::make_shared<Initial_conditions_type>();
+        s_Sim_Context.p_Init_Conditions->Print_to_console = print_to_console;
 
         if (Return_Values::ERROR == parse_simulation_input_XML(Input_file_path, s_Sim_Context.p_Init_Conditions)) { throw std::runtime_error("Could not parse input file!"); }
-
-        s_Sim_Context.p_Init_Conditions->Print_to_console = print_to_console;
-        s_Sim_Context.p_Init_Conditions->Hotspot_params.Profile_params.Coord_time_offset += s_Sim_Context.p_Init_Conditions->Observer_params.distance;
 
         // Populate the Spacetime class instance 
         Allocate_Spacetime_Class(&s_Sim_Context);
@@ -116,17 +114,18 @@ int main(int argument_count, char** cmd_line_args) {
         // Get the observer position and populate the Observer class instance.
         s_Sim_Context.p_Observer = std::make_shared<Observer_class>(&s_Sim_Context);
 
-        double init_state[4] = { s_Sim_Context.p_Init_Conditions->Observer_params.init_time,
-                                 s_Sim_Context.p_Init_Conditions->Observer_params.distance,
-                                 s_Sim_Context.p_Init_Conditions->Observer_params.inclination,
-                                 s_Sim_Context.p_Init_Conditions->Observer_params.azimuth };
+        const double init_state[4] = { s_Sim_Context.p_Init_Conditions->Observer_params.init_time,
+                                       s_Sim_Context.p_Init_Conditions->Observer_params.distance,
+                                       s_Sim_Context.p_Init_Conditions->Observer_params.inclination,
+                                       s_Sim_Context.p_Init_Conditions->Observer_params.azimuth };
 
         Metric_type s_init_Metric = s_Sim_Context.p_Spacetime->get_global_metric(init_state);
         memcpy(&s_Sim_Context.p_Init_Conditions->Init_metric, &s_init_Metric, sizeof(Metric_type));
 
         // Populate the Emission Model class instances
-        s_Sim_Context.p_Emission_Model = std::make_shared<Emission_models_class>(&s_Sim_Context);
-        s_Sim_Context.p_Emission_Model->precompute_electron_pitch_angles(s_Sim_Context.p_Init_Conditions);
+        s_Sim_Context.p_Emission_Model = std::make_shared<Emission_models_class>(s_Sim_Context.p_Init_Conditions,
+                                                                                 s_Sim_Context.p_Spacetime,
+                                                                                 s_Sim_Context.p_Observer);
 
         if (Disk_model_enums::e_Novikov_Thorne == s_Sim_Context.p_Init_Conditions->Disk_params.e_Disk_model) {
 
@@ -155,8 +154,8 @@ int main(int argument_count, char** cmd_line_args) {
         s_Ray_results->Ray_log_struct->Ray_path_log_local = std::make_unique<double[]>(Max_log_size * e_Full_state_size);
         s_Ray_results->Ray_log_struct->Ray_path_log_global = std::make_unique<double[]>(Max_log_size * e_Full_state_size);
 
-        s_Ray_results->RK_integrator_debug_log.N_steps_rejected = std::make_unique<double[]>(Max_log_size * e_Full_state_size);;
-        s_Ray_results->RK_integrator_debug_log.State_error_history = std::make_unique<double[]>(Max_log_size * e_Full_state_size);;
+        s_Ray_results->RK_integrator_debug_log.N_steps_rejected = std::make_unique<double[]>(Max_log_size * e_Full_state_size);
+        s_Ray_results->RK_integrator_debug_log.State_error_history = std::make_unique<double[]>(Max_log_size * e_Full_state_size);
 
         for (int index = 0; index < e_Stokes_param_num; index++) {
 

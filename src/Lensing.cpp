@@ -6,7 +6,7 @@
 
 #include "Novikov_Thorne_model.h"
 #include "Emission_Models.h"
-#include "Disk_Models.h"
+#include "Accretion_disk/Disk_Models.h"
 
 #include "General_GR_functions.h"
 #include "General_math_functions.h"
@@ -75,9 +75,7 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
 
         memcpy(Plasma_velocity_contravariant, p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_hotspot_velocity(State_Vector_Local), 4 * sizeof(double));
 
-        p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_density_and_temperature(State_Vector_Local, &s_Hotspot_state);
         p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_magnetic_field(State_Vector_Local, &s_Metric, &s_Hotspot_state);
-
         memcpy(Spacelike_vector_contravariant, s_Hotspot_state.Magnetic_fields.B_field_plasma_frame, 4 * sizeof(double));
 
     }
@@ -88,9 +86,7 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
         memcpy(Plasma_velocity_contravariant, p_Sim_Context->p_Emission_Model->p_Disk_Model->get_disk_velocity(State_Vector_Local), 4 * sizeof(double));
         memcpy(s_Disk_state.Plasma_Velocity, Plasma_velocity_contravariant, 4 * sizeof(double));
 
-        p_Sim_Context->p_Emission_Model->p_Disk_Model->get_density_and_temperature(State_Vector_Local, &s_Disk_state);
         p_Sim_Context->p_Emission_Model->p_Disk_Model->get_magnetic_field(State_Vector_Local, &s_Metric, &s_Disk_state);
-
         memcpy(Spacelike_vector_contravariant, s_Disk_state.Magnetic_fields.B_field_plasma_frame, 4 * sizeof(double));
 
     }
@@ -254,7 +250,11 @@ void static Evaluate_Equatorial_Disk(const Simulation_Context_type* const p_Sim_
         // This variable gets used in the Emission_Integrator_class a bit down to init the spline of the geodesic
         Ray_results.Ray_log_struct->Log_length = Ray_results.Ray_log_struct->Log_offset + 1;
 
-        Ray_results.Redshift_NT = get_redshift(State_at_event_local, p_Sim_Context->p_NT_model->get_Disk_Velocity_Vector(State_at_event_local), p_Sim_Context);
+        Ray_results.Redshift_NT = get_redshift(State_at_event_local, 
+                                               p_Sim_Context->p_NT_model->get_Disk_Velocity_Vector(State_at_event_local),
+                                               p_Sim_Context->p_Init_Conditions, 
+                                               p_Sim_Context->p_Observer);
+
         Ray_results.Flux_NT = p_Sim_Context->p_NT_model->get_Interpolated_Flux(State_at_event_local);
 
         double* Polarization_vector_coord = p_Sim_Context->p_NT_model->Construct_coord_polarization_vector(State_at_event_local);
@@ -484,6 +484,7 @@ void Propagate_ray(const Simulation_Context_type* const p_Sim_Context, Results_t
 
     }
 
+    
     /* ============================================================================================================ */
 
 }

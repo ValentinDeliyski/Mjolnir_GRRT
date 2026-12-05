@@ -5,6 +5,7 @@
 #include "Constants.h"
 #include "General_math_functions.h"
 #include "General_GR_functions.h"
+#include "Accretion_disk/Disk_Structs.h"
 
 #include <gsl/gsl_interp2d.h>
 #include <gsl/gsl_spline2d.h>
@@ -26,7 +27,8 @@ private:
 
     von_Zeipel_cylinder_condition_wrapper_struct von_Zeipel_cylinder_condition_wrapper_params;
 
-    Simulation_Context_type* p_Sim_Context{};
+    std::shared_ptr<Spacetime_Base_Class> p_Spacetime{};
+    std::shared_ptr<Initial_conditions_type> p_Init_Conditions{};
 
     double Disk_Velocity[4]{};
 
@@ -40,7 +42,7 @@ private:
 
     double get_disk_internal_energy(const double density) const;
 
-    double get_disk_profile(const Disk_profile_parameters_type* const p_Profile_parameters,
+    double get_disk_profile(const Disk_profile_f_args_type* const p_Profile_parameters,
                             Profile_enums e_Profile_type) const;
 
     void get_phenomenological_mag_field(const double* const Local_State_Vector,
@@ -56,6 +58,15 @@ private:
     double get_disk_eq_ang_momentum_profile(double r_0) const;
 
     double get_disk_ang_momentum_profile(const double* const Local_State_Vector);
+    
+    /*! Computes the accretion disk at the current photon position.
+     *
+     *   \param [in] State_Vector - Pointer to the current photon state vector.
+     *   \param [out] p_Emission_medium_state - Pointer to the struct that holds the temperature and density of the accretion disk.
+     *   \return Nothing.
+     */
+    void get_density_and_temperature(const double* const State_Vector,
+                                     Emission_medium_state_type* const p_Emission_medium_state) const;
 
 public:
 
@@ -69,20 +80,12 @@ public:
      *   \param [in] p_Sim_Context - Pointer to the Simulation Context struct.
      *   \return Nothing.
      */
-    Disk_model_type(Simulation_Context_type* p_Sim_Context);
+    Disk_model_type(std::shared_ptr<Spacetime_Base_Class> p_Spacetime,
+                    std::shared_ptr<Initial_conditions_type> p_Init_Conditions);
     
     void get_magnetic_field(const double* const Local_State_Vector,
                             const Metric_type* const p_Metric,
                             Emission_medium_state_type* const Emission_medium_state);
-
-    /*! Computes the accretion disk at the current photon position.
-     *
-     *   \param [in] State_Vector - Pointer to the current photon state vector.
-     *   \param [out] p_Emission_medium_state - Pointer to the struct that holds the temperature and density of the accretion disk.
-     *   \return Nothing.
-     */
-    void get_density_and_temperature(const double* const State_Vector,
-                                     Emission_medium_state_type* const p_Emission_medium_state) const;
 
     bool is_inside_disk(const double* const State_Vector, Emission_medium_state_type* const Disk_State) const;
 

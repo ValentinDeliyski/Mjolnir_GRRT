@@ -4,7 +4,7 @@ double Emission_models_class::get_electron_pitch_angle(const double* const B_fie
                                                        const double* const Plasma_velocity,
                                                        const double* const Local_State_Vector) {
 
-    Metric_type s_Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Local_State_Vector);
+    Metric_type s_Metric = this->p_Spacetime->get_local_metric(Local_State_Vector);
 
     double Wave_vec_dot_Plasma_vec = dot_product(Local_State_Vector + e_p_t, Plasma_velocity, 4);
     double Wave_vec_dot_B_field    = dot_product(Local_State_Vector + e_p_t, B_field_coord_frame, 4);
@@ -43,7 +43,7 @@ void Emission_models_class::get_thermal_synchrotron_transfer_functions(const dou
     /* === Zero out the transfer functions just in case === */
     memset(p_Transfer_functions, 0, sizeof(Transfer_functions_type));
 
-    double redshift = get_redshift(Local_State_Vector, p_Emission_medium_state->Plasma_Velocity, this->p_Sim_Context);
+    double redshift = get_redshift(Local_State_Vector, p_Emission_medium_state->Plasma_Velocity, this->p_Init_Conditions, this->p_Observer);
 
     /* Check weather redshift is numerically OK to use in the transfer functions. */
     if (isinf(redshift) or isnan(redshift) or isinf(1.0 / redshift)) { return; }
@@ -63,11 +63,8 @@ void Emission_models_class::get_thermal_synchrotron_transfer_functions(const dou
 
     Thermal_transfer_f_arguments_type Transfer_args_uncorrected{};
 
-    /* Observation Frequency */
-    double const obs_frequency = this->p_Sim_Context->p_Init_Conditions->Observer_params.obs_frequency;
-
     /* Compute all the wierd powers of X outside the pitch angle averaging loop. */
-    Transfer_args_uncorrected.X      = obs_frequency / f_s_no_sin / redshift;
+    Transfer_args_uncorrected.X      = this->Obs_frequency / f_s_no_sin / redshift;
     Transfer_args_uncorrected.sqrt_X = sqrt(Transfer_args_uncorrected.X);
     Transfer_args_uncorrected.cbrt_X = cbrt(Transfer_args_uncorrected.X);
     Transfer_args_uncorrected.X_to_0_p_5175 = pow(Transfer_args_uncorrected.X, 0.5175);
@@ -79,20 +76,17 @@ void Emission_models_class::get_thermal_synchrotron_transfer_functions(const dou
     Transfer_args_uncorrected.T_electron_dim_to_24_25 = pow(T_electron_dim, 24. / 25);
 
     /* We also need the current photon frequency to evalauate the emission functions. */
-    Transfer_args_uncorrected.frequency = obs_frequency / redshift;
-
-    /* Reference for the sake of readabiity. */
-    int& Num_Samples_to_avg = p_Sim_Context->p_Init_Conditions->Emission_pitch_angle_samples_to_average;
+    Transfer_args_uncorrected.frequency = this->Obs_frequency / redshift;
 
     /* This structcs holds the transfer function args, corrected for the electron pitch angle. I am setting it equal to the uncorrected one
         so they copy over the variables that don't depend on the pitch angle. The rest get corrected inside the averaging loop. */
     Thermal_transfer_f_arguments_type Transfer_args_corrected = Transfer_args_uncorrected;
 
-    if (this->p_Sim_Context->p_Init_Conditions->Average_electron_pitch_angle) {
+    if (this->Average_electron_pitch_angle) {
 
         /* ============ This loop averages over the emission pitch angle, which it gets from a pre-computed table ============ */
 
-        for (int averaging_idx = 1; averaging_idx < Num_Samples_to_avg; averaging_idx++) {
+        for (int averaging_idx = 1; averaging_idx < this->Num_samples_to_avg; averaging_idx++) {
 
             /* References for the sake of readabiity. */
             double& sin_pitch_angle = this->s_Precomputed_e_pitch_angles.sin_electron_pitch_angles[averaging_idx];
@@ -113,18 +107,18 @@ void Emission_models_class::get_thermal_synchrotron_transfer_functions(const dou
             this->get_synchrotron_transfer_fit_functions(e_Thermal_ensamble, p_Emission_medium_state, &Transfer_args_corrected, &temp_Transfer_functions);
 
             // The U component is 0 by definition
-            p_Transfer_functions->Emission_functions[I] += temp_Transfer_functions.Emission_functions[I] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Emission_functions[Q] += temp_Transfer_functions.Emission_functions[Q] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Emission_functions[V] += temp_Transfer_functions.Emission_functions[V] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
+            p_Transfer_functions->Emission_functions[I] += temp_Transfer_functions.Emission_functions[I] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Emission_functions[Q] += temp_Transfer_functions.Emission_functions[Q] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Emission_functions[V] += temp_Transfer_functions.Emission_functions[V] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
 
             // The U component is 0 by definition
-            p_Transfer_functions->Absorbtion_functions[I] += temp_Transfer_functions.Absorbtion_functions[I] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Absorbtion_functions[Q] += temp_Transfer_functions.Absorbtion_functions[Q] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Absorbtion_functions[V] += temp_Transfer_functions.Absorbtion_functions[V] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
+            p_Transfer_functions->Absorbtion_functions[I] += temp_Transfer_functions.Absorbtion_functions[I] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Absorbtion_functions[Q] += temp_Transfer_functions.Absorbtion_functions[Q] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Absorbtion_functions[V] += temp_Transfer_functions.Absorbtion_functions[V] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
 
             // The I and U components are 0 by definition
-            p_Transfer_functions->Faraday_functions[Q] += temp_Transfer_functions.Faraday_functions[Q] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Faraday_functions[V] += temp_Transfer_functions.Faraday_functions[V] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
+            p_Transfer_functions->Faraday_functions[Q] += temp_Transfer_functions.Faraday_functions[Q] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Faraday_functions[V] += temp_Transfer_functions.Faraday_functions[V] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
 
         }
     }
@@ -173,7 +167,7 @@ void Emission_models_class::get_kappa_synchrotron_transfer_functions(const doubl
     /* === Zero out the transfer functions just in case === */
     memset(p_Transfer_functions, 0, sizeof(Transfer_functions_type));
 
-    const double redshift = get_redshift(Local_State_Vector, p_Emission_medium_state->Plasma_Velocity, this->p_Sim_Context);
+    const double redshift = get_redshift(Local_State_Vector, p_Emission_medium_state->Plasma_Velocity, this->p_Init_Conditions, this->p_Observer);
 
     if (isinf(redshift) or isnan(redshift) or isinf(1.0 / redshift)) { return; }
 
@@ -188,31 +182,26 @@ void Emission_models_class::get_kappa_synchrotron_transfer_functions(const doubl
 
     if (isinf(f_k_no_sin) or isnan(f_k_no_sin) or isinf(1.0 / f_k_no_sin)) { return; }
 
-    /* Observation frequency */
-    double& obs_frequency = this->p_Sim_Context->p_Init_Conditions->Observer_params.obs_frequency;
-
     Kappa_transfer_f_arguments_type Transfer_args_uncorrected{};
 
     /* Populate the angle-uncorrected transfer arguments struct. */
-    Transfer_args_uncorrected.X              = obs_frequency / f_k_no_sin / redshift;
+    Transfer_args_uncorrected.X              = this->Obs_frequency / f_k_no_sin / redshift;
     Transfer_args_uncorrected.sqrt_X         = sqrt(Transfer_args_uncorrected.X);
     Transfer_args_uncorrected.cbrt_X         = cbrt(Transfer_args_uncorrected.X);
     Transfer_args_uncorrected.X_to_7_over_20 = pow(Transfer_args_uncorrected.X, 7. / 20);
     Transfer_args_uncorrected.kappa          = this->s_Emission_params.Kappa;
     Transfer_args_uncorrected.T_electron_dim = T_electron_dim;
-    Transfer_args_uncorrected.frequency      = obs_frequency / redshift;
-
-    int& Num_Samples_to_avg = this->p_Sim_Context->p_Init_Conditions->Emission_pitch_angle_samples_to_average;
+    Transfer_args_uncorrected.frequency      = this->Obs_frequency / redshift;
 
     /* This structcs holds the transfer function args, corrected for the electron pitch angle. I am setting it equal to the uncorrected one
         so they copy over the variables that don't depend on the pitch angle. The rest get corrected inside the averaging loop. */
     Kappa_transfer_f_arguments_type Transfer_args_corrected = Transfer_args_uncorrected;
 
-    if (this->p_Sim_Context->p_Init_Conditions->Average_electron_pitch_angle) {
+    if (this->Average_electron_pitch_angle) {
 
         /* ============ This loop averages over the emission pitch angle, which it gets from a pre-computed table ============ */
 
-        for (int averaging_idx = 1; averaging_idx < Num_Samples_to_avg; averaging_idx++) {
+        for (int averaging_idx = 1; averaging_idx < this->Num_samples_to_avg; averaging_idx++) {
 
             double& sin_pitch_angle = this->s_Precomputed_e_pitch_angles.sin_electron_pitch_angles[averaging_idx];
             double& cos_pitch_angle = this->s_Precomputed_e_pitch_angles.cos_electron_pitch_angles[averaging_idx];
@@ -229,18 +218,18 @@ void Emission_models_class::get_kappa_synchrotron_transfer_functions(const doubl
             this->get_synchrotron_transfer_fit_functions(e_Kappa_ensamble, p_Emission_medium_state, &Transfer_args_corrected, &temp_Transfer_functions);
 
             // The U component is 0 by definition
-            p_Transfer_functions->Emission_functions[I] += temp_Transfer_functions.Emission_functions[I] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Emission_functions[Q] += temp_Transfer_functions.Emission_functions[Q] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Emission_functions[V] += temp_Transfer_functions.Emission_functions[V] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
+            p_Transfer_functions->Emission_functions[I] += temp_Transfer_functions.Emission_functions[I] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Emission_functions[Q] += temp_Transfer_functions.Emission_functions[Q] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Emission_functions[V] += temp_Transfer_functions.Emission_functions[V] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
 
             // The U component is 0 by definition
-            p_Transfer_functions->Absorbtion_functions[I] += temp_Transfer_functions.Absorbtion_functions[I] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Absorbtion_functions[Q] += temp_Transfer_functions.Absorbtion_functions[Q] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Absorbtion_functions[V] += temp_Transfer_functions.Absorbtion_functions[V] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
+            p_Transfer_functions->Absorbtion_functions[I] += temp_Transfer_functions.Absorbtion_functions[I] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Absorbtion_functions[Q] += temp_Transfer_functions.Absorbtion_functions[Q] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Absorbtion_functions[V] += temp_Transfer_functions.Absorbtion_functions[V] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
 
             // The I and U components are 0 by definition
-            p_Transfer_functions->Faraday_functions[Q] += temp_Transfer_functions.Faraday_functions[Q] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
-            p_Transfer_functions->Faraday_functions[V] += temp_Transfer_functions.Faraday_functions[V] * sin_pitch_angle * std::numbers::pi / (Num_Samples_to_avg - 1) / 2;
+            p_Transfer_functions->Faraday_functions[Q] += temp_Transfer_functions.Faraday_functions[Q] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
+            p_Transfer_functions->Faraday_functions[V] += temp_Transfer_functions.Faraday_functions[V] * sin_pitch_angle * std::numbers::pi / (this->Num_samples_to_avg - 1) / 2;
 
         }
     }
@@ -286,11 +275,11 @@ void Emission_models_class::get_phenomenological_synchrotron_functions(const dou
 
     Phenomenological_transfer_f_arguments_type Transfer_args{};
 
-    Transfer_args.redshift = get_redshift(Local_State_Vector, p_Emission_medium_state->Plasma_Velocity, this->p_Sim_Context);
+    Transfer_args.redshift = get_redshift(Local_State_Vector, p_Emission_medium_state->Plasma_Velocity, this->p_Init_Conditions, this->p_Observer);
 
     if (isinf(Transfer_args.redshift) or isnan(Transfer_args.redshift) or isinf(1.0 / Transfer_args.redshift)) { return; }
 
-    Transfer_args.frequency = this->p_Sim_Context->p_Init_Conditions->Observer_params.obs_frequency / Transfer_args.redshift;
+    Transfer_args.frequency = this->Obs_frequency / Transfer_args.redshift;
     Transfer_args.f_cyclo = Constants::cgs::q_electron * p_Emission_medium_state->Magnetic_fields.B_field_plasma_frame_norm / (2 * std::numbers::pi * Constants::cgs::m_electron * Constants::cgs::c_light);
 
     this->get_synchrotron_transfer_fit_functions(e_Phenomenological_ensamble, p_Emission_medium_state, &Transfer_args, p_Transfer_functions);
@@ -320,7 +309,7 @@ void Emission_models_class::get_radiative_transfer_functions(const double* const
     /* This variable exist for the case where the hotspot and disk are in "Thermalized" mode. */
     Emission_medium_state_type Hotspot_state{};
 
-    Metric_type Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Local_State_Vector);
+    Metric_type Metric = this->p_Spacetime->get_local_metric(Local_State_Vector);
 
     bool Is_inside_hotspot = false;
     bool Is_inside_disk = false;
@@ -489,27 +478,27 @@ void Emission_models_class::get_synchrotron_transfer_fit_functions(const Ensambl
 
 /* ========================================================== Misc Functions ========================================================== */
 
-void Emission_models_class::precompute_electron_pitch_angles(std::shared_ptr<Initial_conditions_type> p_Init_Conditions) {
+void Emission_models_class::precompute_electron_pitch_angles() {
 
-    // ====================================================== Allocate memory for the arrays ====================================================== //
+    // ====================================================== Allocate memory for the arrays =========================== //
 
-    this->s_Precomputed_e_pitch_angles.cos_electron_pitch_angles = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
-    this->s_Precomputed_e_pitch_angles.sin_electron_pitch_angles = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
+    this->s_Precomputed_e_pitch_angles.cos_electron_pitch_angles = std::make_unique<double[]>(this->Num_samples_to_avg);
+    this->s_Precomputed_e_pitch_angles.sin_electron_pitch_angles = std::make_unique<double[]>(this->Num_samples_to_avg);
 
-    this->s_Precomputed_e_pitch_angles.one_over_sqrt_sin = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
-    this->s_Precomputed_e_pitch_angles.one_over_cbrt_sin = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
+    this->s_Precomputed_e_pitch_angles.one_over_sqrt_sin = std::make_unique<double[]>(this->Num_samples_to_avg);
+    this->s_Precomputed_e_pitch_angles.one_over_cbrt_sin = std::make_unique<double[]>(this->Num_samples_to_avg);
 
-    this->s_Precomputed_e_pitch_angles.one_over_sin_to_0_p_5175 = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
-    this->s_Precomputed_e_pitch_angles.one_over_sin_to_0_p_6    = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
-    this->s_Precomputed_e_pitch_angles.one_over_sin_to_0_p_7515 = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
+    this->s_Precomputed_e_pitch_angles.one_over_sin_to_0_p_5175 = std::make_unique<double[]>(this->Num_samples_to_avg);
+    this->s_Precomputed_e_pitch_angles.one_over_sin_to_0_p_6    = std::make_unique<double[]>(this->Num_samples_to_avg);
+    this->s_Precomputed_e_pitch_angles.one_over_sin_to_0_p_7515 = std::make_unique<double[]>(this->Num_samples_to_avg);
 
-    this->s_Precomputed_e_pitch_angles.one_over_sin_to_7_over_20 = std::make_unique<double[]>(p_Init_Conditions->Emission_pitch_angle_samples_to_average);
+    this->s_Precomputed_e_pitch_angles.one_over_sin_to_7_over_20 = std::make_unique<double[]>(this->Num_samples_to_avg);
 
-    // =========================================================================================================================================== //
+    // ================================================================================================================ //
 
-    for (int index = 0; index < p_Init_Conditions->Emission_pitch_angle_samples_to_average; index++) {
+    for (int index = 0; index < this->Num_samples_to_avg; index++) {
 
-        double pitch_angle = double(index) / (p_Init_Conditions->Emission_pitch_angle_samples_to_average - 1) * std::numbers::pi;
+        double pitch_angle = double(index) / (this->Num_samples_to_avg - 1) * std::numbers::pi;
 
         this->s_Precomputed_e_pitch_angles.sin_electron_pitch_angles[index] = sin(pitch_angle);
         this->s_Precomputed_e_pitch_angles.cos_electron_pitch_angles[index] = cos(pitch_angle);
@@ -539,19 +528,38 @@ void Emission_models_class::precompute_electron_pitch_angles(std::shared_ptr<Ini
     }
 }
 
-Emission_models_class::Emission_models_class(Simulation_Context_type* p_Sim_Context) {
+Emission_models_class::Emission_models_class(std::shared_ptr<Initial_conditions_type> p_Init_Conditions,
+                                             std::shared_ptr<Spacetime_Base_Class> p_Spacetime, 
+                                             std::shared_ptr<Observer_class> p_Observer) {
 
-    this->Num_samples_to_avg = p_Sim_Context->p_Init_Conditions->Emission_pitch_angle_samples_to_average;
-    this->Include_polarization = p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization;
+    /* --- These variables exist for the sake of readability  in the other functions --- */
+    this->Num_samples_to_avg = p_Init_Conditions->Emission_pitch_angle_samples_to_average;
+    this->Average_electron_pitch_angle = p_Init_Conditions->Average_electron_pitch_angle;
+    this->Include_polarization = p_Init_Conditions->Observer_params.include_polarization;
+    this->Obs_frequency = p_Init_Conditions->Observer_params.obs_frequency;
 
-    this->p_Sim_Context = p_Sim_Context;
+    /* I only need the init conditions struct to pull out the initial photon momentum.
+       The issue is that it gets computed after this constructor runs, so I cant just copy it over now.
+       The init conditions struct on the other hand is a shared pointer so by the time this class actually needs
+       the initial momentum, its already computed. 
+       
+       I can technically get around this quirk by calling this constructor after the initial momentum is computed,
+       but that would interact weirdly with the sim context being defined first in main() and containing this class. 
+       I avoid this code organisation problem by pretending it does not exist. */
 
-    this->p_Disk_Model = new Disk_model_type(p_Sim_Context);
-    this->p_Hotspot_Model = new Hotspot_model_type(p_Sim_Context);
+    this->p_Init_Conditions = p_Init_Conditions;
 
-    if (nullptr != p_Sim_Context) {
+    /* ------------------------------------------------------------------------------------------------------------ */
 
-        this->s_Emission_params = p_Sim_Context->p_Init_Conditions->Emission_params;
+    this->p_Spacetime = p_Spacetime;
+    this->p_Observer = p_Observer;
+
+    this->p_Disk_Model = new Disk_model_type(this->p_Spacetime, p_Init_Conditions);
+    this->p_Hotspot_Model = new Hotspot_model_type(p_Init_Conditions->Hotspot_params, p_Spacetime);
+
+    if (nullptr != p_Init_Conditions) {
+
+        this->s_Emission_params = p_Init_Conditions->Emission_params;
 
     }
     else {
@@ -559,5 +567,7 @@ Emission_models_class::Emission_models_class(Simulation_Context_type* p_Sim_Cont
         throw std::runtime_error("Could not load the emission models parameter struct! \n");
         
     }
+
+    this->precompute_electron_pitch_angles();
 
 }

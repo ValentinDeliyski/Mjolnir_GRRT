@@ -1,6 +1,8 @@
 #pragma once
-#include "Model_Structs.h"
-#include "Enumerations.h"
+#include <Accretion_disk/Disk_Structs.h>
+#include <Hotspot/Hotspot_Structs.h>
+#include <Integrator_Structs.h>
+#include <Enumerations.h>
 #include <string>
 
 /* Declaring these here, so I dont have to include their headers,
@@ -14,95 +16,6 @@ class File_manager_class;
 class Geodesic_Integrator_class;
 struct Disk_model_type;
 
-struct Hotspot_profile_parameters_type {
-
-    /* ======== Gaussian parameters ======== */
-
-    double Gaussian_variable{};
-    double Gaussian_spread{};
-    double Gaussian_mean{};
-
-    /* ======== Spherical parameters ======== */
-
-    double Distance_from_sphere_center{};
-    double Sphere_radius{};
-
-    /* ======== Power law parameters ======== */
-
-    double Power_law_variable{};
-    double Power_law_power{};
-    double Power_law_scale{};
-
-};
-
-struct Disk_profile_parameters_type {
-
-    /*! @brief The power law variable ~ (power_law_scale / radial_coordinate)^power */
-    double radial_coordinate{};
-
-    /* */
-
-    double theta_coordinate{};
-
-    /*! @brief The power law scale ~ (power_law_scale / radial_coordinate)^power */
-    double power_law_scale{};
-
-    /*! @brief The power law exponent ~ (power_law_scale / radial_coordinate)^power */
-    double power{};
-
-    /*! @brief The variable of the vertical gaussian ~ exp(-(gauss_var - gauss_mean)^2 / gauss_std^2 / 2) */
-    double gaussian_variable{};
-
-    /*! @brief The mean of the vertical gaussian ~ exp(-(gauss_var - gauss_mean)^2 / gauss_std^2 / 2) */
-    double gaussian_mean{};
-
-    /*! @brief The standard deviation of the vertical gaussian ~ exp(-(gauss_var - gauss_mean)^2 / gauss_std^2 / 2) */
-    double gaussian_std{};
-
-    /*! @brief The cutoff radius for the radial gaussian ~ exp(-(r - cutoff_radius)^2 / cutoff_scale^2 / 2) */
-    double cutoff_radius{};
-
-    /*! @brief The cutoff scale for the radial gaussian ~ exp(-(r - cutoff_radius)^2 / cutoff_scale^2 / 2) */
-    double cutoff_scale{};
-
-};
-
-struct Disk_model_parameters_type {
-
-    bool Enable_flag{};
-
-    double r_ISCO;
-
-    double Ang_momentum_below_ISCO;
-
-    double Ang_momentum_exponent;
-
-    /*! @brief Specifies the used model of the disk. */
-    Disk_model_enums e_Disk_model{};
-
-    /*! @brief Specifies the statistical ensamble of the disk. */
-    Ensamble_enums Ensamble_type{};
-
-    /*! @brief Specifies the velocity profile of the disk. */
-    Velocity_enums Velocity_profile_type{};
-
-    /*! @brief Specifies the relative density at which we start evaluating the emission of the disk. */
-    double Threshold_relative_density{};
-
-    double Disk_central_density{};
-
-    /* ========= The disk profile parameters ========= */
-
-    Common_RIAF_params_type Common_RIAF_params{};
-
-    Colab_test_1_params_type Colab_test_1_params{};
-
-    Novikov_Thorne_params_type Novikov_Thorne_params{};
-
-    Numerical_disk_params_type Numerical_disk_params{};
-
-};
-
 struct Magnetic_fields_type {
 
     /*! @brief The magnetic field 4-vector in the plasma frame in units of [G]. */
@@ -113,66 +26,6 @@ struct Magnetic_fields_type {
 
     /*! @brief The magnitude of the magnetic field in the plasma frame in units of [G]. */
     double B_field_plasma_frame_norm{};
-
-};
-
-struct Hotspot_model_parameters_type {
-
-    bool Enable_flag{};
-
-    /*! @brief Specifies the statistical ensamble of the hotspot. */
-    Ensamble_enums Ensamble_type{};
-
-    /*! @brief Specifies the density profile of the hotspot. The current supported profiles are:
-       - Gaussian
-       - Sphere with a constant Radius  */
-    Profile_enums Density_profile_type{};
-
-    /*! @brief Specifies the temperature profile of the hotspot. The current supported profiles are:
-       - Gaussian
-       - Sphere with a constant Radius */
-    Profile_enums Temperature_profile_type{};
-
-    /*! @brief Specifies the velocity profile of the hotspot. */
-    Velocity_enums Velocity_profile_type{};
-
-    /*! @brief The hotspot initial position, specified as [Time, Distance, Polar Angle, Azimuth Angle]. */
-    double Init_Position[4]{};
-
-    /*! @brief Struct that holds the hotspot profile parameters. */
-    Hotspot_profile_type Profile_params{};
-
-    /*! @brief The peak density value in [1 / cm^3]. */
-    double Electron_density_scale{};
-
-    /*! @brief The peak temperature value in [K]. */
-    double Electron_temperature_scale{};
-
-    /*! @brief Specifies the direction of the magnetic field. */
-    Magnetic_field_geometry_enums e_Mag_field_geometry{};
-
-    /*! @brief Specifies how the magnitude of the magnetic field is calculated. */
-    Magnetic_field_magnitude_enums e_Mag_field_magnitude_profile{};
-
-    /* The hotspot magnetization value [-]. */
-    double Magnetization{};
-
-    /*! @brief The constant magnetic field geometry in the Eularian frame.
-       The components are specified as [B_r, B_theta, B_phi].
-       This vector gets normalized with the metric before use. */
-    double Mag_field_geometry[3]{};
-
-    /*! @brief The density at which we start evaluating the emission. */
-    double Threshold_relative_density{};
-
-    /*! @brief This is the overall scale factor for the power-law magnetic field profile, which is given by Mag_field_magnitude_scale * pow(Mag_field_radial_scale / State_Vector[e_r], Mag_field_power) */
-    double Mag_field_B_0{};
-
-    /*! @brief This determines the power of the power-law magnetic field profile, which is given by Mag_field_magnitude_scale * pow(Mag_field_radial_scale / State_Vector[e_r], Mag_field_power) */
-    double Mag_field_power{};
-
-    /*! @brief This affects the power-law magnetic field profile, which is given by Mag_field_magnitude_scale * pow(Mag_field_radial_scale / State_Vector[e_r], Mag_field_power) */
-    double Mag_field_r_0{};
 
 };
 
@@ -214,6 +67,8 @@ struct Hotspot_position_type {
 
     /*! @brief The Z coordinate of the hotspot center in geometric units. */
     double z{};
+
+    bool Validity_flag;
 
 };
 
@@ -541,89 +396,6 @@ struct Metric_type {
 
 };
 
-struct Step_Controller_parameters_type {
-
-    /*! @brief The integral gain of the PID controller for the explicit Runge-Kutta integrator. */
-    double RK_PID_gain_I{};
-
-    /*! @brief The proportional gain of the PID controller for the explicit Runge-Kutta integrator. */
-    double RK_PID_gain_P{};
-
-    /*! @brief The derivative gain of the PID controller for the explicit Runge-Kutta integrator. */
-    double RK_PID_gain_D{};
-
-    /*! @brief The k1 gain of the Gustafsson controller for the explicit Runge-Kutta integrator. */
-    double RK_Gustafsson_k1{};
-
-    /*! @brief The k2 gain of the Gustafsson controller for the explicit Runge-Kutta integrator. */
-    double RK_Gustafsson_k2{};
-
-    /*! @brief The maximum allowed relative step increase. */
-    double Max_rel_step_increase{};
-
-    /*! @brief The minimum allowed relative step increase. */
-    double Min_rel_step_increase{};
-
-    /*! @brief The initial stepsize. */
-    double Init_stepzie{};
-
-    /*! @brief The Maximum allowed stepsize, when using the adaptive integrator. Also the constant value for the fixed step. */
-    double Max_upper_stepsize{};
-
-    double Min_upper_stepsize{};
-
-    /*! @brief A multiplicative factor forr the integration step in the range (0, 1] that makes the integrator more stable. */
-    double Safety_1{};
-
-    /*! @brief A additive factor <<1 that ensures no "division by 0" problems occur when calculating the new stepsizes. */
-    double Safety_2{};
-
-    /*! @brief Enum that decides weather to use an adaptive step (with the selected step controller), or a fixed one, determined by the initial step. */
-    bool Use_adaptive_step{};
-
-    /*! @brief Enum that decides which step controller to use. */
-    Step_controller_type_enums Controller_type{};
-
-    /*! @brief The adaptive explicit Kunge-Kutta integrator absolute error threshold parameter. */
-    double RK_abs_accuracy{};
-
-    /*! @brief The adaptive explicit Kunge-Kutta integrator relative error threshold parameter. */
-    double RK_rel_accuracy{};
-
-    double Dist_to_Observer{};
-
-    double Dist_at_min_upper_stepsize{};
-
-    double Max_step_b_coeff{};
-
-    double Max_step_inisde_emission_medium{};
-
-};
-
-struct Integrator_parameters_type {
-
-    Step_Controller_parameters_type Geodesic_Step_Controller_Params;
-
-    /*! @brief The Maximum allowed affine parameter value, before terminating the integration.
-        NOTE: This is taken by absolute value. */
-    double Max_affine_param{};
-
-    /*! @brief The maximum allowed (accepted) integration steps. */
-    size_t Max_integration_count{};
-
-    /*! @brief Enum that selects which radiative transfer integrator to use. */
-    Integrator_enums e_Radiative_transfer_integrator{};
-
-    /*! @brief Enum that selects which radiative transfer integrator to use. */
-    Integrator_enums e_Parallel_transport_integrator{};
-
-    /*! @brief Enum that selects which geodesic integrator to use. */
-    Integrator_enums e_Active_geodesic_integrator{};
-
-    bool Propagate_optical_depth;
-
-};
-
 struct von_Zeipel_cylinder_condition_wrapper_struct {
 
     Disk_model_type* Disk_model{};
@@ -904,7 +676,7 @@ struct Results_type {
         NOTE: These get affected by the cam_rotation_angle parameter of the observer. */
     double Image_Coords[2]{};
 
-    Integration_status_enums e_Integration_status;
+    Integration_status_enums e_Integration_status{};
     
 };
 

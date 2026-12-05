@@ -1,4 +1,4 @@
-#include "Disk_Models.h"
+#include "Accretion_disk/Disk_Models.h"
 
 static double von_Zeipel_cylinder_condition_wrapper(double r_0, void* Params) {
 
@@ -8,16 +8,18 @@ static double von_Zeipel_cylinder_condition_wrapper(double r_0, void* Params) {
 
 }
 
-Disk_model_type::Disk_model_type(Simulation_Context_type* p_Sim_Context) {
+Disk_model_type::Disk_model_type(std::shared_ptr<Spacetime_Base_Class> p_Spacetime, 
+                                 std::shared_ptr<Initial_conditions_type> p_Init_Conditions) {
 
-    if (nullptr != p_Sim_Context) {
+    if (nullptr != p_Spacetime and nullptr != p_Init_Conditions) {
 
-        this->s_Disk_params = p_Sim_Context->p_Init_Conditions->Disk_params;
-        this->p_Sim_Context = p_Sim_Context;
+        this->p_Spacetime = p_Spacetime;
+        this->p_Init_Conditions = p_Init_Conditions;
 
     }
     else { throw std::runtime_error("Could not load the disk parameter struct! \n"); }
 
+    this->s_Disk_params = p_Init_Conditions->Disk_params;
 
     if (this->s_Disk_params.e_Disk_model == Disk_model_enums::e_Numerical) {
 
@@ -53,7 +55,7 @@ Disk_model_type::Disk_model_type(Simulation_Context_type* p_Sim_Context) {
     this->Function_to_solve = { &von_Zeipel_cylinder_condition_wrapper,
                                 &this->von_Zeipel_cylinder_condition_wrapper_params };
 
-    this->Geometric_to_cgs_density_convertor = Constants::conversions::density_geom_to_cgs / pow(this->p_Sim_Context->p_Init_Conditions->central_object_mass, 2) / Constants::cgs::m_proton;
+    this->Geometric_to_cgs_density_convertor = Constants::conversions::density_geom_to_cgs / pow(this->p_Init_Conditions->central_object_mass, 2) / Constants::cgs::m_proton;
 }
 
 Disk_model_type::~Disk_model_type() {
@@ -96,7 +98,7 @@ double Disk_model_type::get_disk_mag_pressure(const double density, const double
 
     const double enthalpy = 1.0 + internal_energy + gas_pressure / geometric_density;
 
-    const Metric_type s_Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Local_State_Vector);
+    const Metric_type s_Metric = this->p_Spacetime->get_local_metric(Local_State_Vector);
     const double Metric_factor = s_Metric.Metric[e_t][e_phi] * s_Metric.Metric[e_t][e_phi] - s_Metric.Metric[e_t][e_t] * s_Metric.Metric[e_phi][e_phi];
 
     return K * std::pow(Metric_factor, Gamma - 1) * std::pow(geometric_density * enthalpy, Gamma);
@@ -117,7 +119,7 @@ double Disk_model_type::get_disk_internal_energy(const double density) const {
     return K / (Gamma - 1) * std::pow(geometric_density, Gamma - 1);
 }
 
-double Disk_model_type::get_disk_profile(const Disk_profile_parameters_type* const p_Profile_parameters,
+double Disk_model_type::get_disk_profile(const Disk_profile_f_args_type* const p_Profile_parameters,
                                          Profile_enums e_Profile_type) const {
 
     double Profile{};
@@ -164,7 +166,7 @@ double Disk_model_type::get_von_Zeipel_cylinder_condition(const Metric_type Metr
 
     const double Target_State_Vector[3] = { 0.0, r_0, std::numbers::pi / 2 };
 
-    const Metric_type s_Target_Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Target_State_Vector);
+    const Metric_type s_Target_Metric = this->p_Spacetime->get_local_metric(Target_State_Vector);
 
     const auto& g = Metric.Metric;
     const auto& g_target = s_Target_Metric.Metric;
@@ -192,8 +194,8 @@ double Disk_model_type::get_Keplarian_ang_momentum_profile(double r_0) const {
 
     const double State_Vector[3] = {0.0, r_0, std::numbers::pi / 2 };
 
-    const Metric_type s_Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(State_Vector);
-    const Metric_type s_dr_Metric = this->p_Sim_Context->p_Spacetime->get_dr_local_metric(State_Vector);
+    const Metric_type s_Metric = this->p_Spacetime->get_local_metric(State_Vector);
+    const Metric_type s_dr_Metric = this->p_Spacetime->get_dr_local_metric(State_Vector);
 
     const auto& g = s_Metric.Metric;
     const auto& dr_g = s_dr_Metric.Metric;
@@ -224,9 +226,9 @@ double Disk_model_type::get_disk_eq_ang_momentum_profile(double r_0) const {
 
 double Disk_model_type::get_disk_ang_momentum_profile(const double* const Local_State_Vector) {
 
-    this->von_Zeipel_cylinder_condition_wrapper_params.Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Local_State_Vector);
+    this->von_Zeipel_cylinder_condition_wrapper_params.Metric = this->p_Spacetime->get_local_metric(Local_State_Vector);
 
-    double Lower_r_limit = this->p_Sim_Context->p_Spacetime->get_surface_point(std::numbers::pi / 2);
+    double Lower_r_limit = this->p_Spacetime->get_surface_point(std::numbers::pi / 2);
     double Upper_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[this->s_Disk_params.Numerical_disk_params.r_grid_size - 1];
 
     double Lower_limit_condition = get_von_Zeipel_cylinder_condition(this->von_Zeipel_cylinder_condition_wrapper_params.Metric, 
@@ -282,7 +284,7 @@ double Disk_model_type::get_disk_ang_momentum_profile(const double* const Local_
 void Disk_model_type::get_density_and_temperature(const double* const State_Vector,
                                                   Emission_medium_state_type* const p_Emission_medium_state) const {
 
-    Disk_profile_parameters_type Density_profile_params{}, Temperature_profile_params{};
+    Disk_profile_f_args_type Density_profile_params{}, Temperature_profile_params{};
 
     const double& Upper_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[this->s_Disk_params.Numerical_disk_params.r_grid_size - 1];
     const double& Lower_r_limit = this->s_Disk_params.Numerical_disk_params.R_coord_grid[0];
@@ -571,7 +573,7 @@ void Disk_model_type::get_numerical_mag_field(const double* const Local_State_Ve
     Emission_medium_state->Magnetic_fields.B_field_plasma_frame[e_phi] /= B_vec_norm;
     Emission_medium_state->Magnetic_fields.B_field_plasma_frame[e_t] /= B_vec_norm;
 
-    Emission_medium_state->Magnetic_fields.B_field_plasma_frame_norm = sqrt(2 * 4 * std::numbers::pi * Mag_pressure * Constants::conversions::pressure_geom_to_cgs) / this->p_Sim_Context->p_Init_Conditions->central_object_mass;
+    Emission_medium_state->Magnetic_fields.B_field_plasma_frame_norm = sqrt(2 * 4 * std::numbers::pi * Mag_pressure * Constants::conversions::pressure_geom_to_cgs) / this->p_Init_Conditions->central_object_mass;
 
 }
 
@@ -712,8 +714,8 @@ const double* const Disk_model_type::get_disk_velocity(const double* const Local
     /* === Initialize some variables === */
     double Omega{}, rho{}, ell{}, u_t{}, u_phi{}, Normalization{}, inv_metric[4][4]{};
 
-    Metric_type s_Metric = this->p_Sim_Context->p_Spacetime->get_local_metric(Local_State_Vector);
-    Metric_type s_dr_Metric = this->p_Sim_Context->p_Spacetime->get_dr_local_metric(Local_State_Vector);
+    Metric_type s_Metric = this->p_Spacetime->get_local_metric(Local_State_Vector);
+    Metric_type s_dr_Metric = this->p_Spacetime->get_dr_local_metric(Local_State_Vector);
 
     /* = References for the sake of readability = */
 
@@ -777,15 +779,15 @@ const double* const Disk_model_type::get_disk_velocity(const double* const Local
 
         /* I have noticed that this velocity profile becomes ill-defined in some places for the metrics in the below "if" clause.
            I correct this by modifying the angular momentum profile by something that seems reasonable. */
-        if (Janis_Newman_Winicour == this->p_Sim_Context->p_Init_Conditions->Metric_parameters.e_Spacetime) {
+        if (Janis_Newman_Winicour == this->p_Init_Conditions->Metric_parameters.e_Spacetime) {
 
-            double& gamma = p_Sim_Context->p_Init_Conditions->Metric_parameters.JNW_Gamma_Parameter;
+            double& gamma = this->p_Init_Conditions->Metric_parameters.JNW_Gamma_Parameter;
             ell *= pow(1. - 2. / r_source / gamma, gamma);
 
         }
-        else if (Wormhole == p_Sim_Context->p_Init_Conditions->Metric_parameters.e_Spacetime) {
+        else if (Wormhole == this->p_Init_Conditions->Metric_parameters.e_Spacetime) {
 
-            ell *= (1. - p_Sim_Context->p_Init_Conditions->Metric_parameters.R_throat / r_source);
+            ell *= (1. - this->p_Init_Conditions->Metric_parameters.R_throat / r_source);
 
         }
 

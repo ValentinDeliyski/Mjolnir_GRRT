@@ -79,12 +79,22 @@ Return_Values static parse_hotspot_params(tinyxml2::XMLElement* Hotspot_element,
 
     else{std::cout << "Unsupported velocity profile type for the hotspot!" << "\n"; return ERROR; }
 
-    // -------------------- The density sclae factor
+    // -------------------- The density scale factor
     temp_param_var = Hotspot_element->FirstChildElement("Density_scale_factor");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot density scale factor!" << "\n"; return ERROR; }
     Hotspot_params->Electron_density_scale = std::stod(temp_param_var->GetText());
 
-    // -------------------- The density sclae factor
+    // -------------------- The injection time
+    temp_param_var = Hotspot_element->FirstChildElement("Injection_time");
+    if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot injection time!" << "\n"; return ERROR; }
+    Hotspot_params->Profile_params.Injection_time = std::stod(temp_param_var->GetText());
+
+    // -------------------- The lifetime
+    temp_param_var = Hotspot_element->FirstChildElement("Lifetime");
+    if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot lifetime!" << "\n"; return ERROR; }
+    Hotspot_params->Profile_params.Lifetime = std::stod(temp_param_var->GetText());
+
+    // -------------------- The injection time
     temp_param_var = Hotspot_element->FirstChildElement("Temperature_scale_factor");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot temperature scale factor!" << "\n"; return ERROR; }
     Hotspot_params->Electron_temperature_scale = std::stod(temp_param_var->GetText());
@@ -92,17 +102,17 @@ Return_Values static parse_hotspot_params(tinyxml2::XMLElement* Hotspot_element,
     // -------------------- The magnetic field geometry r component
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_geometry_r");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field geometry r component!" << "\n"; return ERROR; }
-    Hotspot_params->Mag_field_geometry[e_r - 1] = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Mag_field_params.Mag_field_geometry[e_r - 1] = std::stod(temp_param_var->GetText());
 
     // -------------------- The magnetic field geometry theta component
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_geometry_theta");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field geometry theta component!" << "\n"; return ERROR; }
-    Hotspot_params->Mag_field_geometry[e_theta - 1] = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Mag_field_params.Mag_field_geometry[e_theta - 1] = std::stod(temp_param_var->GetText());
 
     // -------------------- The magnetic field geometry phi component
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_geometry_phi");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field geometry phi component!" << "\n"; return ERROR; }
-    Hotspot_params->Mag_field_geometry[e_phi - 1] = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Mag_field_params.Mag_field_geometry[e_phi - 1] = std::stod(temp_param_var->GetText());
 
     Hotspot_params->Init_Position[e_t] = 0.0;
 
@@ -124,7 +134,7 @@ Return_Values static parse_hotspot_params(tinyxml2::XMLElement* Hotspot_element,
     // -------------------- The magnetization
     temp_param_var = Hotspot_element->FirstChildElement("Magnetization");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetization!" << "\n"; return ERROR; }
-    Hotspot_params->Magnetization = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Mag_field_params.Magnetization = std::stod(temp_param_var->GetText());
 
     /* ================================== The gaussian profile parameters ================================== */
 
@@ -214,46 +224,46 @@ Return_Values static parse_hotspot_params(tinyxml2::XMLElement* Hotspot_element,
     // -------------------- The Coordiante time at max emission
     temp_param_var = Hotspot_element->FirstChildElement("Coord_time_at_max");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the coordiante time at max emission!" << "\n"; return ERROR; }
-    Hotspot_params->Profile_params.Coord_time_offset = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Rel_t_at_max_density = std::stod(temp_param_var->GetText());
 
     // -------------------- The hotspot Magnetic field magnitude profile enum
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_magnitude_profile");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field geometry enum!" << "\n"; return ERROR; }
     std::string Mag_field_magnitude_string = temp_param_var->GetText();
 
-    if (0 == strcmp(static_cast<const char*>(Mag_field_magnitude_string.c_str()), "Power_law_based")) { Hotspot_params->e_Mag_field_magnitude_profile = Power_law_based; }
+    if (0 == strcmp(static_cast<const char*>(Mag_field_magnitude_string.c_str()), "Power_law_based")) { Hotspot_params->Profile_params.Mag_field_params.e_Mag_field_magnitude_profile = Power_law_based; }
 
-    else if (0 == strcmp(static_cast<const char*>(Mag_field_magnitude_string.c_str()), "Magnetization_based")) { Hotspot_params->e_Mag_field_magnitude_profile = Magnetization_based; }
+    else if (0 == strcmp(static_cast<const char*>(Mag_field_magnitude_string.c_str()), "Magnetization_based")) { Hotspot_params->Profile_params.Mag_field_params.e_Mag_field_magnitude_profile = Magnetization_based; }
 
     else { std::cout << "Unsupported velocity profile type for the disk!" << "\n"; return ERROR; }
 
     // -------------------- The disk Magnetic field radial scale
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_radial_scale");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field radial scale!" << "\n"; return ERROR; }
-    Hotspot_params->Mag_field_r_0 = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Mag_field_params.Mag_field_r_0 = std::stod(temp_param_var->GetText());
 
     // -------------------- The disk Magnetic field geometry enum
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_geometry");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field geometry enum!" << "\n"; return ERROR; }
     std::string Mag_field_geometry_string = temp_param_var->GetText();
 
-    if (0 == strcmp(static_cast<const char*>(Mag_field_geometry_string.c_str()), "Toroidal")) { Hotspot_params->e_Mag_field_geometry = Toroidal; }
+    if (0 == strcmp(static_cast<const char*>(Mag_field_geometry_string.c_str()), "Toroidal")) { Hotspot_params->Profile_params.Mag_field_params.e_Mag_field_geometry = Toroidal; }
 
-    else if (0 == strcmp(static_cast<const char*>(Mag_field_geometry_string.c_str()), "Vertical")) { Hotspot_params->e_Mag_field_geometry = Vertical; }
+    else if (0 == strcmp(static_cast<const char*>(Mag_field_geometry_string.c_str()), "Vertical")) { Hotspot_params->Profile_params.Mag_field_params.e_Mag_field_geometry = Vertical; }
 
-    else if (0 == strcmp(static_cast<const char*>(Mag_field_geometry_string.c_str()), "Constant")) { Hotspot_params->e_Mag_field_geometry = Constant; }
+    else if (0 == strcmp(static_cast<const char*>(Mag_field_geometry_string.c_str()), "Constant")) { Hotspot_params->Profile_params.Mag_field_params.e_Mag_field_geometry = Constant; }
 
     else { std::cout << "Unsupported velocity profile type for the disk!" << "\n"; return ERROR; }
 
     // -------------------- The hotspot Magnetic field magnitude scale
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_magnitude_scale");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field scale!" << "\n"; return ERROR; }
-    Hotspot_params->Mag_field_B_0 = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Mag_field_params.Mag_field_B_0 = std::stod(temp_param_var->GetText());
 
     // -------------------- The hotspot Magnetic field power law power
     temp_param_var = Hotspot_element->FirstChildElement("Mag_field_power");
     if (temp_param_var == nullptr) { std::cout << "Failed to parse the hotspot magnetic field power law power!" << "\n"; return ERROR; }
-    Hotspot_params->Mag_field_power = std::stod(temp_param_var->GetText());
+    Hotspot_params->Profile_params.Mag_field_params.Mag_field_power = std::stod(temp_param_var->GetText());
 
     return OK;
 
@@ -1895,6 +1905,10 @@ Return_Values parse_simulation_input_XML(const std::string input_file_path, std:
     temp_param_var = Root_node->FirstChildElement("Hotspot");
     if (temp_param_var == nullptr) { std::cout << "Failed to find the Hotspot node!" << "\n"; return ERROR; }
     if (OK != parse_hotspot_params(temp_param_var, &p_Initial_conditions->Hotspot_params)) { return ERROR; };
+
+    p_Initial_conditions->Hotspot_params.Max_step_count = p_Initial_conditions->Integrator_params.Max_integration_count;
+    p_Initial_conditions->Hotspot_params.s_Position_step_controller_params = p_Initial_conditions->Integrator_params.Geodesic_Step_Controller_Params;
+    p_Initial_conditions->Hotspot_params.e_Position_integrator = p_Initial_conditions->Integrator_params.e_Active_geodesic_integrator;
 
     /* ====================================== Parse the emission model parameters ====================================== */
 

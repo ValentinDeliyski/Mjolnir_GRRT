@@ -103,10 +103,14 @@ void get_image_coordinates(std::shared_ptr<Initial_conditions_type> p_Initial_Co
  *
  *   \param [in] State_Vector - Pointer to the ray state vector, containing covarian momentum components.
  *   \param [in] U_source - Pointer to the contravariant 4-velocity of the emmiting element.
- *   \param [in] p_Sim_Context - Pointer to the simulation context struct
+ *   \param [in] p_Init_Conditions - Pointer to the initial conditions struct
+ *   \param [in] p_Observer - Pointer to the observer class
  *   \return The redshift of the ray, as measured by the observer.
  */
-double get_redshift(const double* const State_Vector, const double* const U_source, const Simulation_Context_type* const p_Sim_Context);
+double get_redshift(const double* const State_Vector, 
+                    const double* const U_source, 
+                    const std::shared_ptr<Initial_conditions_type> p_Init_Conditions, 
+                    const std::shared_ptr<Observer_class> p_Observer);
 
 /*! @brief Computes a Lorentz boost matrix, given a contravariant 4-velocity (in an observers basis) U_cource, then stores it in Boost_matrix.
  *

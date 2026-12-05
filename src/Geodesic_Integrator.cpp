@@ -146,7 +146,6 @@ Geodesic_Integrator_class::Geodesic_Integrator_class(const Simulation_Context_ty
 
 }
 
-
 void Geodesic_Integrator_class::Update_optical_depth() {
 
     if (this->propagate_optical_depth and this->p_Ray_log_struct->Log_offset > 0) {
@@ -170,6 +169,7 @@ void Geodesic_Integrator_class::Update_optical_depth() {
         *this->Current_Faraday_V_Depth += Total_Transfer_Functions.Faraday_functions[V] * this->p_Step_controller->previous_step * this->p_Init_conditions->central_object_mass * Constants::conversions::mass_to_cm;
 
     }
+
 }
 
 Return_Values Geodesic_Integrator_class::Run_NaN_checker(const double* const New_State, const double* const New_State_Embeded) {
@@ -200,27 +200,27 @@ void Geodesic_Integrator_class::Run_Explicit_Runge_Kutta() {
 
     }
 
-    memset(this->Intermediate_RHS_log, 0, sizeof(double) * RK78_size * e_Dynamic_state_size);
+    memset(this->Intermediate_RHS_log, 0, sizeof(double) * RK_Integrator_tables::Table_size * e_Dynamic_state_size);
 
-    int RK_size = RK78_size;
-    auto Stage_coeff = this->RK78_DP_Coeff_deriv;
-    auto Main_solution_coeff = this->RK78_DP_Coeff_sol_main;
-    auto Embedded_solution_coeff = this->RK78_DP_Coeff_sol_embeded;
+    int RK_size = RK_Integrator_tables::RK78_DP::Stage_num;
+    auto Stage_coeff = RK_Integrator_tables::RK78_DP::Coeff_deriv;
+    auto Main_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_main;
+    auto Embedded_solution_coeff = RK_Integrator_tables::RK78_DP::Coeff_sol_embeded;
 
     if (RK78_Fehlberg == this->e_Active_integrator) {
 
-        Stage_coeff = this->RK78_Fhelberg_Coeff_deriv;
-        Main_solution_coeff = this->RK78_Fhelberg_Coeff_sol_main;
-        Embedded_solution_coeff = this->RK78_Fhelberg_Coeff_sol_embeded;
+        Stage_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK78_Fehlberg::Coeff_sol_embeded;
 
     }
     else if (RK54 == this->e_Active_integrator) {
 
-        Stage_coeff = this->RK54_Coeff_deriv;
-        Main_solution_coeff = this->RK54_Coeff_sol_main;
-        Embedded_solution_coeff = this->RK54_Coeff_test_embeded;
+        Stage_coeff = RK_Integrator_tables::RK54::Coeff_deriv;
+        Main_solution_coeff = RK_Integrator_tables::RK54::Coeff_sol_main;
+        Embedded_solution_coeff = RK_Integrator_tables::RK54::Coeff_test_embeded;
 
-        RK_size = this->RK54_size;
+        RK_size = RK_Integrator_tables::RK54::Stage_num;
 
     }
 
@@ -302,7 +302,6 @@ void Geodesic_Integrator_class::Run_Explicit_Runge_Kutta() {
 
     }    
 
-
     this->p_Step_controller->update_step(New_State_vector_main[e_r], Is_inside_emission_medium);
 
     if (this->p_Init_conditions->Metric_parameters.e_Spacetime == Janis_Newman_Winicour and this->p_Init_conditions->Metric_parameters.JNW_Gamma_Parameter < 0.5) {
@@ -369,9 +368,9 @@ bool Geodesic_Integrator_class::get_constant_surface_crossing(const double Event
 
     /* Not every method is a first-same-as-last method, so the current RHS needs to be evaluated, rather than read off from Intermediate_RHS_log.
        I overwride the last entries in Intermediate_RHS_log. */
-    int RK_size = RK78_size;
+    int RK_size = RK_Integrator_tables::RK78_Fehlberg::Stage_num;
 
-    if (RK54 == e_Active_integrator) { RK_size = RK54_size; }
+    if (RK54 == e_Active_integrator) { RK_size = RK_Integrator_tables::RK54::Stage_num; }
 
     double Current_RHS[e_Dynamic_state_size]{};
     this->p_Spacetime->get_EOM(Current_State, this->Intermediate_RHS_log + (RK_size - 1) * e_Dynamic_state_size);
@@ -524,8 +523,8 @@ const double Geodesic_Integrator_class::get_dense_output(const double Param, con
 
     /* The source for this implementation is https://mezbanhabibi.ir/wp-content/uploads/2020/01/ordinary-differential-equations-vol.1.-Nonstiff-problems.pdf, equation (6.7) */
 
-    int RK_size = RK78_size;
-    if (RK54 == e_Active_integrator) { RK_size = RK54_size; }
+    int RK_size = RK_Integrator_tables::RK78_Fehlberg::Stage_num;
+    if (RK54 == e_Active_integrator) { RK_size = RK_Integrator_tables::RK54::Stage_num; }
 
     const double* const Current_State = this->get_current_State_Vector_global();
     const double* const Prev_State = this->get_previous_State_Vector_global();

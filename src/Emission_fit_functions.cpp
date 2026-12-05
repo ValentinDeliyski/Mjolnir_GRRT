@@ -3,7 +3,7 @@
 #include "Emission_Models.h"
 #include "Spacetimes.h"
 #include "Constants.h"
-#include "gsl/gsl_sf_hyperg.h"
+#include <gsl/gsl_sf_hyperg.h>
 
 /* =============================================== Thermal Synchrotron Transfer Functions =============================================== */
 

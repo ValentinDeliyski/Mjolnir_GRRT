@@ -1,17 +1,16 @@
 #pragma once
-#define _USE_MATH_DEFINES
 #include <cmath>
 
-#include "Structs.h"
-#include "Constants.h"
-#include "Spacetimes.h"
+#include <Structs.h>
+#include <Constants.h>
+#include <Spacetimes.h>
 
-#include "Disk_Models.h"
-#include "Hotspot_Models.h"
+#include <Accretion_disk/Disk_Models.h>
+#include <Hotspot/Hotspot_Models.h>
 
-#include "gsl/gsl_sf_hyperg.h"
-#include "General_GR_functions.h"
-#include "General_math_functions.h"
+#include <gsl/gsl_sf_hyperg.h>
+#include <General_GR_functions.h>
+#include <General_math_functions.h>
 
 class Emission_models_class {
 
@@ -23,13 +22,19 @@ private:
     /* Holds all the precomupted electron pitch angles for use in averaging. */
     Precomputed_e_pitch_angles_type s_Precomputed_e_pitch_angles{};
 
-    Simulation_Context_type* p_Sim_Context;
+    std::shared_ptr<Initial_conditions_type> p_Init_Conditions;
+    std::shared_ptr<Spacetime_Base_Class> p_Spacetime;
+    std::shared_ptr<Observer_class> p_Observer;
+
+    bool Average_electron_pitch_angle{};
 
     /* The number of electron pitch angle values (in the range [0, pi]) to average over. */
     size_t Num_samples_to_avg{};
 
     /* Flag that controls weather to include the polarization calculations. */
     bool Include_polarization{};
+
+    double Obs_frequency{};
 
     // ====================== Thermally Distributed synchrotron Fit Functions ====================== //
 
@@ -102,7 +107,6 @@ private:
     
     void get_debug_synchrotron_functions(Transfer_functions_type* p_Transfer_functions) const;
 
-    //! Evaluates the kappa ensamble polarized synchrotron emission, absorbtion and Faraday functions.
     /*! Evaluates the kappa ensamble polarized synchrotron emission, absorbtion and Faraday functions.
      *
      *   \param [in] e_Ensamble_type - Enum that specifies the ensamble type.
@@ -116,12 +120,21 @@ private:
                                                  const void* const p_Transfer_args,
                                                  Transfer_functions_type* const p_Transfer_functions) const;
 
+    /*! Precomputes the electron pitch angles and their weird powers to use in averaging.
+     *
+     *   \return Nothing.
+     * 
+     */
+    void precompute_electron_pitch_angles();
+    
 public:
 
     Disk_model_type* p_Disk_Model;
     Hotspot_model_type* p_Hotspot_Model;
 
-    Emission_models_class(Simulation_Context_type* p_Sim_Context);
+    Emission_models_class(std::shared_ptr<Initial_conditions_type> p_Init_Conditions,
+                          std::shared_ptr<Spacetime_Base_Class> p_Spacetime, 
+                          std::shared_ptr<Observer_class> p_Observer);
     
     //! Main "Selector" For The Transfer Functions.
     /*! Calculates the density, temperature, magnetic field and 4-velocity of the chosen emission medium and calls the respective transfer functions evaluation.
@@ -187,12 +200,5 @@ public:
                                     const double* const Plasma_velocity,
                                     const double* const State_Vector);
     
-    //! Precomputes the electron pitch angles and their weird powers to use in averaging.
-    /*! Precomputes the electron pitch angles and their weird powers to use in averaging.
-     *
-     *   \param [in] p_Init_Conditions - Pointer to the struct that holds the initial conditions - used to determine how much memory to allocate.
-     *   \return Nothing.
-     */
-    void precompute_electron_pitch_angles(std::shared_ptr<Initial_conditions_type> p_Init_Conditions);
-    
+
 };
