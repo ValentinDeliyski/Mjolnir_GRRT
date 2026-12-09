@@ -1,37 +1,47 @@
 #include "Spacetimes.h"
 
-double* Kerr_class::get_ISCO() {
+Kerr_class::Kerr_class(const Metric_parameters_type* const p_Metric_Parameters) {
 
-    double Z_1 = 1 + pow(1 - this->Spin_Param * this->Spin_Param, 1. / 3) * (pow(1 + this->Spin_Param, 1. / 3) + pow(1 - this->Spin_Param, 1. / 3));
-    double Z_2 = sqrt(3 * this->Spin_Param * this->Spin_Param + Z_1 * Z_1);
+    if (isnan(p_Metric_Parameters->Spin) or isinf(p_Metric_Parameters->Spin)) { 
+        
+        throw std::runtime_error(std::format("Invalid value for the spin parameter: {}", p_Metric_Parameters->Spin));
+    
+    }
 
-    static double r_ISCO[2]{};
+    if (isnan(p_Metric_Parameters->Scattering_radius) or isinf(p_Metric_Parameters->Scattering_radius) or p_Metric_Parameters->Scattering_radius < 0) {
 
-    r_ISCO[Inner] = this->Mass * (3 + Z_2 - sqrt((3 - Z_1) * (3 + Z_1 + 2 * Z_2)));
-    r_ISCO[Outer] = this->Mass * (3 + Z_2 + sqrt((3 - Z_1) * (3 + Z_1 + 2 * Z_2)));
+        throw std::runtime_error(std::format("Invalid value for the scattering radius: {}", p_Metric_Parameters->Scattering_radius));
 
-    return r_ISCO;
+    }
+
+    if (isnan(p_Metric_Parameters->Min_distance_to_singular_point) or isinf(p_Metric_Parameters->Min_distance_to_singular_point) or p_Metric_Parameters->Min_distance_to_singular_point < 0) {
+
+        throw std::runtime_error(std::format("Invalid value for the distance to the singular point: {}", p_Metric_Parameters->Min_distance_to_singular_point));
+
+    }
+
+    this->Mass = p_Metric_Parameters->Mass;
+    this->Spin_Param = p_Metric_Parameters->Spin;
+    this->Horizon_radius = 0;
+
+    if (this->Spin_Param * this->Spin_Param < this->Mass * this->Mass) {
+
+        this->Horizon_radius = this->Mass * (1 + sqrt(1 - pow(this->Spin_Param / this->Mass, 2)));
+
+    }
+
+    this->Scattering_radius = p_Metric_Parameters->Scattering_radius;
+    this->Min_distance_to_singular_point = p_Metric_Parameters->Min_distance_to_singular_point;
 
 }
 
-double* Kerr_class::get_Photon_Sphere() {
-
-    static double photon_orbit[2]{};
-
-    photon_orbit[Inner] = 2 * this->Mass * (1 + cos(2.0 / 3 * acos(this->Spin_Param)));
-    photon_orbit[Outer] = 2 * this->Mass * (1 + cos(2.0 / 3 * acos(-this->Spin_Param)));
-
-    return photon_orbit;
-
-}
-
-Metric_type Kerr_class::get_metric(const double* const State_Vector) {
+Metric_type Kerr_class::get_local_metric(const double* const Local_State_Vector) const {
 
     const double& M = this->Mass;
     const double& a = this->Spin_Param;
 
-    const double& r     = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
+    const double& r     = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
 
     double r2 = r * r;
     double sin_theta = sin(theta);
@@ -39,64 +49,39 @@ Metric_type Kerr_class::get_metric(const double* const State_Vector) {
     double rho2 = r2 + a * a * cos_theta * cos_theta;
     double delta = r2 - 2 * M * r + a * a;
 
-    memset(&this->s_Metric, 0, sizeof(this->s_Metric));
+    Metric_type s_Metric{};
 
-    this->s_Metric.Metric[0][0] = -(1 - 2 * M * r / rho2);
-    this->s_Metric.Metric[0][3] = -2 * M * r * a * sin_theta * sin_theta / rho2;
-    this->s_Metric.Metric[3][0] = this->s_Metric.Metric[0][3];
-    this->s_Metric.Metric[1][1] = rho2 / delta;
-    this->s_Metric.Metric[2][2] = rho2;
-    this->s_Metric.Metric[3][3] = (r2 + a * a + 2 * M * r * a * a / rho2 * sin_theta * sin_theta) * sin_theta * sin_theta;
+    /* --- Only the non-zero components are explicitly evaluated. --- */
 
-    double sigma2 = (r2 + a * a) * (r2 + a * a) - a * a * delta * sin_theta * sin_theta;
+    s_Metric.Metric[e_t][e_t]         = -(1 - 2 * M * r / rho2);
+    s_Metric.Metric[e_t][e_phi]       = -2 * M * r * a * sin_theta * sin_theta / rho2;
+    s_Metric.Metric[e_phi][e_t]       = s_Metric.Metric[e_t][e_phi];
+    s_Metric.Metric[e_r][e_r]         = rho2 / delta;
+    s_Metric.Metric[e_theta][e_theta] = rho2;
+    s_Metric.Metric[e_phi][e_phi]     = (r2 + a * a + 2 * M * r * a * a / rho2 * sin_theta * sin_theta) * sin_theta * sin_theta;
 
-    this->s_Metric.Lapse_function = sqrt(rho2 * delta / sigma2);
-    this->s_Metric.Shift_function = 2 * a * r / sigma2;
+    s_Metric.Lapse_function = sqrt(-s_Metric.Metric[e_t][e_t] + s_Metric.Metric[e_t][e_phi] * s_Metric.Metric[e_t][e_phi] / s_Metric.Metric[e_phi][e_phi]);
+    s_Metric.Shift_function = -s_Metric.Metric[e_t][e_phi] / s_Metric.Metric[e_phi][e_phi];
 
-    return this->s_Metric;
+    return s_Metric;
 
 };
 
-Metric_type Kerr_class::get_dr_metric(const double* const State_Vector) {
+Metric_type Kerr_class::get_global_metric(const double* const Global_State_Vector) const {
 
-    const double& M = this->Mass;
-    const double& a = this->Spin_Param;
+    return this->get_local_metric(Global_State_Vector);
 
-    const double& r = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
-
-    double r2 = r * r;
-    double sin_theta = sin(theta);
-    double cos_theta = cos(theta);
-    double rho2 = r2 + a * a * cos_theta * cos_theta;
-    double delta = r2 - 2 * M * r + a * a;
-
-    memset(&this->s_dr_Metric, 0, sizeof(this->s_dr_Metric));
-
-    this->s_dr_Metric.Metric[0][0] = -2 * M / rho2 * (2 * r2 / rho2 - 1);
-    this->s_dr_Metric.Metric[0][3] = 2 * M * a * sin_theta * sin_theta / rho2 * (2 * r2 / rho2 - 1);
-    this->s_dr_Metric.Metric[3][0] = this->s_dr_Metric.Metric[0][3];
-    this->s_dr_Metric.Metric[1][1] = 2 * r / delta * (1 - rho2 / delta * (1 - M / r));
-    this->s_dr_Metric.Metric[2][2] = 2 * r;
-    this->s_dr_Metric.Metric[3][3] = 2 * (r - M * a * a / rho2 * (2 * r2 / rho2 - 1) * sin_theta * sin_theta) * sin_theta * sin_theta;
-
-    double sigma2 = rho2 * this->s_Metric.Metric[3][3] / sin_theta / sin_theta;
-    double dr_sigma2 = 2 * r * this->s_Metric.Metric[3][3] + rho2 * this->s_dr_Metric.Metric[3][3];
-
-    this->s_dr_Metric.Lapse_function = this->s_Metric.Lapse_function * (r / rho2 + (r - M) / delta - dr_sigma2 / 2 / sigma2);
-    this->s_dr_Metric.Shift_function = this->s_Metric.Shift_function / r * (1 - r * dr_sigma2 / sigma2);
-
-
-    return this->s_dr_Metric;
 }
 
-Metric_type Kerr_class::get_dtheta_metric(const double* const State_Vector) {
+Metric_type Kerr_class::get_dr_local_metric(const double* const Local_State_Vector) const {
+
+    Metric_type s_Metric = this->get_local_metric(Local_State_Vector);
 
     const double& M = this->Mass;
     const double& a = this->Spin_Param;
 
-    const double& r = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
+    const double& r = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
 
     double r2 = r * r;
     double sin_theta = sin(theta);
@@ -104,32 +89,85 @@ Metric_type Kerr_class::get_dtheta_metric(const double* const State_Vector) {
     double rho2 = r2 + a * a * cos_theta * cos_theta;
     double delta = r2 - 2 * M * r + a * a;
 
-    memset(&this->s_dtheta_Metric, 0, sizeof(this->s_dtheta_Metric));
+    Metric_type s_dr_Metric{};
 
-    this->s_dtheta_Metric.Metric[0][0] = 4 * M / rho2 / rho2 * (a * a * cos_theta * sin_theta);
-    this->s_dtheta_Metric.Metric[0][3] = -4 * M * a * sin_theta * cos_theta / rho2 * (1 - a * a * sin_theta * sin_theta);
-    this->s_dtheta_Metric.Metric[3][0] = this->s_dr_Metric.Metric[0][3];
-    this->s_dtheta_Metric.Metric[1][1] = -2 * a * a * cos_theta * sin_theta / delta;
-    this->s_dtheta_Metric.Metric[2][2] = 0.0;
-    this->s_dtheta_Metric.Metric[3][3] = 4 * M * r * a * a * sin_theta * cos_theta / rho2 * (1 + a * a * sin_theta * sin_theta / rho2) * sin_theta * sin_theta +
-        2 * this->s_Metric.Metric[3][3] / sin_theta * cos_theta;
+    /* ------------------------------------ Only the non-zero components are explicitly evaluated. ------------------------------------ */
 
-    double sigma2 = rho2 * this->s_Metric.Metric[3][3] / sin_theta / sin_theta;
+    s_dr_Metric.Metric[e_t][e_t]         = -2 * M / rho2 * (2 * r2 / rho2 - 1);
+    s_dr_Metric.Metric[e_t][e_phi]       = 2 * M * a * sin_theta * sin_theta / rho2 * (2 * r2 / rho2 - 1);
+    s_dr_Metric.Metric[e_phi][e_t]       = s_dr_Metric.Metric[e_t][e_phi];
+    s_dr_Metric.Metric[e_r][e_r]         = 2 * r / delta * (1 - rho2 / delta * (1 - M / r));
+    s_dr_Metric.Metric[e_theta][e_theta] = 2 * r;
+    s_dr_Metric.Metric[e_phi][e_phi]     = 2 * (r - M * a * a / rho2 * (2 * r2 / rho2 - 1) * sin_theta * sin_theta) * sin_theta * sin_theta;
+
+    double sigma2 = rho2 * s_Metric.Metric[e_phi][e_phi] / sin_theta / sin_theta;
+    double dr_sigma2 = 2 * r * s_Metric.Metric[e_phi][e_phi] + rho2 * s_dr_Metric.Metric[e_phi][e_phi];
+
+    s_dr_Metric.Lapse_function = s_Metric.Lapse_function * (r / rho2 + (r - M) / delta - dr_sigma2 / 2 / sigma2);
+    s_dr_Metric.Shift_function = s_Metric.Shift_function / r * (1 - r * dr_sigma2 / sigma2);
+
+    return s_dr_Metric;
+}
+
+Metric_type Kerr_class::get_dr_global_metric(const double* const Global_State_Vector) const {
+
+    return this->get_dr_local_metric(Global_State_Vector);
+
+}
+
+Metric_type Kerr_class::get_dtheta_local_metric(const double* const Local_State_Vector) const {
+
+    Metric_type s_Metric = this->get_local_metric(Local_State_Vector);
+
+    const double& M = this->Mass;
+    const double& a = this->Spin_Param;
+
+    const double& r = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
+
+    double r2 = r * r;
+    double sin_theta = sin(theta);
+    double cos_theta = cos(theta);
+    double rho2 = r2 + a * a * cos_theta * cos_theta;
+    double delta = r2 - 2 * M * r + a * a;
+
+    Metric_type s_dtheta_Metric{};
+
+    /* ------------------------------------ Only the non-zero components are explicitly evaluated. ------------------------------------ */
+
+    s_dtheta_Metric.Metric[e_t][e_t]         = 4 * M * r / rho2 / rho2 * (a * a * cos_theta * sin_theta);
+    s_dtheta_Metric.Metric[e_t][e_phi]       = -4 * M * r * a * sin_theta * cos_theta / rho2 * (1 + a * a * sin_theta * sin_theta / rho2);
+    s_dtheta_Metric.Metric[e_phi][e_t]       = s_dtheta_Metric.Metric[e_t][e_phi];
+    s_dtheta_Metric.Metric[e_r][e_r]         = -2 * a * a * cos_theta * sin_theta / delta;
+    s_dtheta_Metric.Metric[e_theta][e_theta] = -2 * a * a * cos_theta * sin_theta;
+    s_dtheta_Metric.Metric[e_phi][e_phi]     = 4 * M * r * a * a * sin_theta * cos_theta / rho2 * (1 + a * a * sin_theta * sin_theta / rho2) * sin_theta * sin_theta +
+                                               2 * s_Metric.Metric[e_phi][e_phi] / sin_theta * cos_theta;
+
+    double sigma2 = rho2 * s_Metric.Metric[e_phi][e_phi] / sin_theta / sin_theta;
     double dtheta_sigma2 = -2 * a * a * delta * sin_theta * cos_theta;
 
-    this->s_dtheta_Metric.Lapse_function = this->s_Metric.Lapse_function * a * a * sin_theta * cos_theta * (delta / sigma2 - 1 / rho2);
-    this->s_dtheta_Metric.Shift_function = -this->s_Metric.Shift_function * dtheta_sigma2 / sigma2;
+    s_dtheta_Metric.Lapse_function = s_Metric.Lapse_function * a * a * sin_theta * cos_theta * (delta / sigma2 - 1 / rho2);
+    s_dtheta_Metric.Shift_function = -s_Metric.Shift_function * dtheta_sigma2 / sigma2;
 
-    return this->s_dtheta_Metric;
+    return s_dtheta_Metric;
 }
 
-Metric_type Kerr_class::get_d2r_metric(const double* const State_Vector) {
+Metric_type Kerr_class::get_dtheta_global_metric(const double* const Global_State_Vector) const {
+
+    return this->get_dtheta_local_metric(Global_State_Vector);
+
+}
+
+Metric_type Kerr_class::get_d2r_local_metric(const double* const Local_State_Vector) const {
+
+    Metric_type s_Metric = this->get_local_metric(Local_State_Vector);
+    Metric_type s_dr_Metric = this->get_dr_local_metric(Local_State_Vector);
 
     const double& M = this->Mass;
     const double& a = this->Spin_Param;
 
-    const double& r     = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
+    const double& r     = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
 
     double r2 = r * r;
     double sin_theta = sin(theta);
@@ -137,61 +175,38 @@ Metric_type Kerr_class::get_d2r_metric(const double* const State_Vector) {
     double rho2 = r2 + a * a * cos_theta * cos_theta;
     double delta = r2 - 2 * M * r + a * a;
 
-    memset(&this->s_d2r_Metric, 0, sizeof(this->s_d2r_Metric));
+    Metric_type s_d2r_Metric{};
 
-    this->s_d2r_Metric.Metric[0][0] = 4 * M * r / rho2 / rho2 * (4 * r2 / rho2 - 3);
-    this->s_d2r_Metric.Metric[0][3] = -4 * M * a * r * sin_theta * sin_theta / rho2 / rho2 * (4 * r2 / rho2 - 3);
-    this->s_d2r_Metric.Metric[3][0] = this->s_d2r_Metric.Metric[0][3];
-    this->s_d2r_Metric.Metric[1][1] = 2 / delta * (1 - 4 * (r2 - r * M) / delta + rho2 / delta * (2 * (r - M) * (r - M) / delta - 1));
-    this->s_d2r_Metric.Metric[2][2] = 2.0;
-    this->s_d2r_Metric.Metric[3][3] = 2 * (1 + 2 * M * a * a * r / rho2 / rho2 * (4 * r2 / rho2 - 3) * sin_theta * sin_theta) * sin_theta * sin_theta;
+    /* ------------------------------------ Only the non-zero components are explicitly evaluated. ------------------------------------ */
 
-    double sigma2 = rho2 * this->s_Metric.Metric[3][3] / sin_theta / sin_theta;
-    double dr_sigma2 = (2 * r * this->s_Metric.Metric[3][3] + rho2 * this->s_dr_Metric.Metric[3][3]) / sin_theta / sin_theta;
-    double d2r_sigma2 = (2 * this->s_Metric.Metric[3][3] + 4 * r * this->s_dr_Metric.Metric[3][3] + rho2 * this->s_d2r_Metric.Metric[3][3]) / sin_theta / sin_theta;
+    s_d2r_Metric.Metric[e_t][e_t]         = 4 * M * r / rho2 / rho2 * (4 * r2 / rho2 - 3);
+    s_d2r_Metric.Metric[e_t][e_phi]       = -4 * M * a * r * sin_theta * sin_theta / rho2 / rho2 * (4 * r2 / rho2 - 3);
+    s_d2r_Metric.Metric[e_phi][e_t]       = s_d2r_Metric.Metric[e_t][e_phi];
+    s_d2r_Metric.Metric[e_r][e_r]         = 2 / delta * (1 - 4 * (r2 - r * M) / delta + rho2 / delta * (4 * (r - M) * (r - M) / delta - 1));
+    s_d2r_Metric.Metric[e_theta][e_theta] = 2.0;
+    s_d2r_Metric.Metric[e_phi][e_phi]     = 2 * (1 + 2 * M * a * a * r / rho2 / rho2 * (4 * r2 / rho2 - 3) * sin_theta * sin_theta) * sin_theta * sin_theta;
 
-    double& N = this->s_Metric.Lapse_function;
-    double& dr_N = this->s_dr_Metric.Lapse_function;
-    this->s_d2r_Metric.Lapse_function = dr_N * dr_N / N + N / rho2 * (1 - 2 * r2 / rho2 + rho2 / delta * (1 - (r - M) * (r - M) / delta) - rho2 / sigma2 / 2 * (d2r_sigma2 - dr_sigma2 * dr_sigma2 / sigma2));
+    double sigma2 = rho2 * s_Metric.Metric[e_phi][e_phi] / sin_theta / sin_theta;
+    double dr_sigma2 = (2 * r * s_Metric.Metric[e_phi][e_phi] + rho2 * s_dr_Metric.Metric[e_phi][e_phi]) / sin_theta / sin_theta;
+    double d2r_sigma2 = (2 * s_Metric.Metric[e_phi][e_phi] + 4 * r * s_dr_Metric.Metric[e_phi][e_phi] + rho2 * s_d2r_Metric.Metric[e_phi][e_phi]) / sin_theta / sin_theta;
 
-    double& omega = this->s_Metric.Shift_function;
-    double& dr_omega = this->s_dr_Metric.Shift_function;
-    this->s_d2r_Metric.Shift_function = -omega / r2 * (1 - r * dr_omega / omega + r * dr_sigma2 / sigma2) * (1 - r * dr_sigma2 / sigma2);
+    double& N = s_Metric.Lapse_function;
+    double& dr_N = s_dr_Metric.Lapse_function;
+    s_d2r_Metric.Lapse_function = dr_N * dr_N / N + N / rho2 * (1 - 2 * r2 / rho2 + rho2 / delta * (1 - (r - M) * (r - M) / delta) - rho2 / sigma2 / 2 * (d2r_sigma2 - dr_sigma2 * dr_sigma2 / sigma2));
 
-    return this->s_d2r_Metric;
+    double& omega = s_Metric.Shift_function;
+    double& dr_omega = s_dr_Metric.Shift_function;
+    s_d2r_Metric.Shift_function = -omega / r2 * (1 - r * dr_omega / omega + r * dr_sigma2 / sigma2) * (1 - r * dr_sigma2 / sigma2);
+
+    return s_d2r_Metric;
 }
 
-int Kerr_class::get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) {
+void Kerr_class::get_EOM(const double* const State_vector, double* const Derivatives) {
 
-    double M = this->Mass;
-    double a = this->Spin_Param;
-
-    double& r_obs = p_Initial_Conditions->Observer_params.distance;
-    double& theta_obs = p_Initial_Conditions->Observer_params.inclination;
-
-    p_Initial_Conditions->init_Three_Momentum[e_t] = -1;
-    p_Initial_Conditions->init_Three_Momentum[e_phi] = -J_data[photon] * sin(theta_obs);
-    p_Initial_Conditions->init_Three_Momentum[e_theta] = p_theta_data[photon];
-
-    double& J = p_Initial_Conditions->init_Three_Momentum[e_phi];
-    double& p_theta = p_Initial_Conditions->init_Three_Momentum[e_theta];
-
-    double delta = pow(r_obs, 2) + pow(a, 2) - 2 * M * r_obs;
-    double K = pow(p_theta, 2) + pow(cos(theta_obs), 2) * (pow(J / sin(theta_obs), 2) - pow(a, 2));
-
-    double rad_potential = pow(r_obs * r_obs + a * a - a * J, 2) - delta * (pow(J - a, 2) + K);
-
-    p_Initial_Conditions->init_Three_Momentum[e_r] = sqrt(rad_potential) / delta;
-
-    return OK;
-}
-
-int Kerr_class::get_EOM(double State_vector[], double Derivatives[]) {
-
-    double& r = State_vector[e_r];
+    const double& r = State_vector[e_r];
     double r2 = r * r;
 
-    double& J = State_vector[e_p_phi];
+    const double& J = State_vector[e_p_phi];
 
     double sin1 = sin(State_vector[e_theta]);
     double sin2 = sin1 * sin1;
@@ -205,69 +220,104 @@ int Kerr_class::get_EOM(double State_vector[], double Derivatives[]) {
     double delta = r2 - 2 * this->Mass * r + this->Spin_Param * this->Spin_Param;
     double F = P * P - delta * ((J - this->Spin_Param) * (J - this->Spin_Param) + cos2 * (J * J / sin2 - this->Spin_Param * this->Spin_Param));
 
-    double& p_r     = State_vector[e_p_r];
-    double& p_theta = State_vector[e_p_theta];
-    double& p_t     = State_vector[e_p_t];
+    const double& p_r     = State_vector[e_p_r];
+    const double& p_theta = State_vector[e_p_theta];
 
-    *(Derivatives + e_t)     = -1 / delta * (r2 + this->Spin_Param * this->Spin_Param * (1 + 2 * r / rho2 * sin1)) * p_t;
-    *(Derivatives + e_r    ) = delta / rho2 * p_r;
-    *(Derivatives + e_theta) = 1.0 / rho2 * p_theta;
-    *(Derivatives + e_phi  ) = 1.0 / (delta * rho2) * (P * this->Spin_Param + delta * (J / sin2 - this->Spin_Param));
-    *(Derivatives + e_p_phi) = 0.0;
-    *(Derivatives + e_p_t)   = 0.0;
+    Derivatives[e_t] = -(r2 + this->Spin_Param * this->Spin_Param + 2 * this->Mass * r * this->Spin_Param * this->Spin_Param / rho2 * sin2) / delta * State_vector[e_p_t] - 2 * this->Mass * r * this->Spin_Param / rho2 / delta * State_vector[e_p_phi];
+    Derivatives[e_r] = delta / rho2 * p_r;
+    Derivatives[e_theta] = 1.0 / rho2 * p_theta;
+    Derivatives[e_phi] = 1.0 / (delta * rho2) * (P * this->Spin_Param + delta * (J / sin2 - this->Spin_Param));
+    Derivatives[e_p_phi] = 0.0;
+    Derivatives[e_p_t] = 0.0;
 
     double theta_term_1 = -(delta * p_r * p_r + p_theta * p_theta) * this->Spin_Param * this->Spin_Param * cos1 * sin1 / (rho2 * rho2);
     double theta_term_2 = F * this->Spin_Param * this->Spin_Param * cos1 * sin1 / (delta * rho2 * rho2) + (J * J * cos1 / (sin2 * sin1) - this->Spin_Param * this->Spin_Param * cos1 * sin1) / rho2;
 
-    *(Derivatives + e_p_theta) = theta_term_1 + theta_term_2;
+    Derivatives[e_p_theta] = theta_term_1 + theta_term_2;
 
     double r_term_1 = p_r * p_r / (rho2) * (this->Mass - r * (1 - delta / rho2)) + p_theta * p_theta * r / (rho2 * rho2);
     double r_term_2 = (2 * P * r - (r - this->Mass) * ((J - this->Spin_Param) * (J - this->Spin_Param) + cos2 * (J * J / (sin2) - this->Spin_Param * this->Spin_Param))) / (delta * rho2)
                     - F * (rho2 * (r - this->Mass) + r * delta) / (delta * delta * rho2 * rho2);
 
-    *(Derivatives + e_p_r) = r_term_1 + r_term_2;
-
-    return OK;
+    Derivatives[e_p_r] = r_term_1 + r_term_2;
 
 }
 
-bool Kerr_class::terminate_integration(double State_vector[], double Derivatives[]) {
+Integration_status_enums Kerr_class::check_integration_status(const double* const State_vector) {
 
-    bool scatter = State_vector[e_r] > 30 && Derivatives[e_r] < 0;
+    const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
+    const bool hit_horizon = State_vector[e_r] - this->Horizon_radius < this->Min_distance_to_singular_point;
 
-    double r_horizon = this->Mass * (1 + sqrt(1 - this->Spin_Param * this->Spin_Param));
+    if (scatter) { return Integration_status_enums::e_Scattered;}
 
-    bool hit_horizon = State_vector[e_r] - r_horizon < 1e-4;
+    if (hit_horizon) { return Integration_status_enums::e_Hit_object; }
 
-    return scatter || hit_horizon;
+    return Integration_status_enums::e_Integration_ongoing;
 
 };
 
-bool Kerr_class::load_parameters(Metric_parameters_type Metric_Parameters) {
+void Kerr_class::Convert_global_to_local_coords(const double* const, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) {
 
-    if (!isnan(Metric_Parameters.Spin)) {
+    switch(Entry_to_convert) {
 
-        this->Spin_Param = Metric_Parameters.Spin;
+    case e_Full_State_Vector:
 
-        return true;
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, e_Full_state_size * sizeof(double));
+        break;
+
+    case e_Contravariant_vector:
+
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Covariant_vector:
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Coordinates:
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    default:
+
+        throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_global_to_local_coords()!");
 
     }
 
-    return false;
-
 }
 
-void Kerr_class::update_parameters(double Param_value, Metric_Parameter_Selector Parameter) {
+void Kerr_class::Convert_local_to_global_coords(const double* const, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) {
 
+    switch (Entry_to_convert) {
 
-    if (Spin!= Parameter) {
+    case e_Full_State_Vector:
 
-        std::cout << "Wrong Parameter enum for sim mode 2! -> Can only be 'this->Spin_Param'! Defaulting to it..." << "\n";
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, e_Full_state_size * sizeof(double));
+        break;
+
+    case e_Contravariant_vector:
+
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Covariant_vector:
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Coordinates:
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    default:
+
+        throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_local_to_global_coords()!");
 
     }
 
-    this->Spin_Param = Param_value;
-
 }
 
+double Kerr_class::get_surface_point(const double) const {
 
+    return this->Horizon_radius;
+
+}

@@ -6,39 +6,58 @@
 #include "Sim_Modes.h"
 #include <iostream>
 
-void Rendering_engine::OpenGL_init(Initial_conditions_type* p_Init_Conditions) {
+void Rendering_engine::OpenGL_init(Initial_conditions_type& p_Init_Conditions) {
 
     // Allocate the intensity and texture buffers
 
-    this->ray_number_x = p_Init_Conditions->Observer_params.resolution_x;
-    this->ray_number_y = p_Init_Conditions->Observer_params.resolution_y;
+    this->ray_number_x = p_Init_Conditions.Observer_params.resolution_x;
+    this->ray_number_y = p_Init_Conditions.Observer_params.resolution_y;
 
-    this->Intensity_buffer = (float*)calloc(this->ray_number_x * this->ray_number_y, sizeof(float));
-    this->texture_buffer   = (float*)calloc(this->ray_number_x * this->ray_number_y * 3, sizeof(float));
+    this->Intensity_buffer = (float*)calloc(static_cast<size_t>(this->ray_number_x) * static_cast<size_t>(this->ray_number_y), sizeof(float));
+    this->texture_buffer   = (float*)calloc(static_cast<size_t>(this->ray_number_x) * static_cast<size_t>(this->ray_number_y) * 3, sizeof(float));
 
     // Calculate the aspect ratio of the rendering window
 
-    float Y_angle_max = atan2(p_Init_Conditions->Observer_params.y_max, p_Init_Conditions->Observer_params.distance);
-    float Y_angle_min = atan2(p_Init_Conditions->Observer_params.y_min, p_Init_Conditions->Observer_params.distance);
-    float X_angle_max = atan2(p_Init_Conditions->Observer_params.x_max, p_Init_Conditions->Observer_params.distance);
-    float X_angle_min = atan2(p_Init_Conditions->Observer_params.x_min, p_Init_Conditions->Observer_params.distance);
+    float Y_angle_max = float(p_Init_Conditions.Observer_params.y_angle_max);
+    float Y_angle_min = float(p_Init_Conditions.Observer_params.y_angle_min);
+    float X_angle_max = float(p_Init_Conditions.Observer_params.x_angle_max);
+    float X_angle_min = float(p_Init_Conditions.Observer_params.x_angle_min);
 
-    float aspect_ratio = (X_angle_max - X_angle_min) / (Y_angle_max - Y_angle_min);
+    float aspect_ratio = (Y_angle_max - Y_angle_min) / (X_angle_max - X_angle_min);
+    
+    if (!p_Init_Conditions.Observer_params.Use_angular_coords) {
 
+        Y_angle_max = float(atan2(p_Init_Conditions.Observer_params.y_max, p_Init_Conditions.Observer_params.distance));
+        Y_angle_min = float(atan2(p_Init_Conditions.Observer_params.y_min, p_Init_Conditions.Observer_params.distance));
+        X_angle_max = float(atan2(p_Init_Conditions.Observer_params.x_max, p_Init_Conditions.Observer_params.distance));
+        X_angle_min = float(atan2(p_Init_Conditions.Observer_params.x_min, p_Init_Conditions.Observer_params.distance));
+
+        aspect_ratio = (Y_angle_max - Y_angle_min) / (X_angle_max - X_angle_min);
+
+    }
+    
     // Initialize GLFW
     glfwInit();   
 
-    // Tell GLFW what version of OpenGL we are using -> OpenGL 3.3
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    // Tell GLFW what version of OpenGL I am using -> OpenGL 4.6
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
 
     // Tell GLFW we are using the CORE profile -> we only have the modern functions
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    
-    window = glfwCreateWindow(aspect_ratio * 1200, 1200, "Mjolnir GRRT", NULL, NULL);
+    if (aspect_ratio < 1) {
+
+        this->window = glfwCreateWindow(1024, int(aspect_ratio * 1024), "Mjolnir GRRT", NULL, NULL);
+    }
+    else {
+
+        this->window = glfwCreateWindow(int(1024 / aspect_ratio), 1024, "Mjolnir GRRT", NULL, NULL);
+
+    }
+
     // Introduce the window into the current context
-    glfwMakeContextCurrent(window);
+    glfwMakeContextCurrent(this->window);
 
     // Turn off vsync
     glfwSwapInterval(0);
@@ -46,11 +65,18 @@ void Rendering_engine::OpenGL_init(Initial_conditions_type* p_Init_Conditions) {
     // Load GLAD so it configures OpenGL
     gladLoadGL();
 
-    // Specify the viewport of OpenGL in the Window -> x = [0, aspect_ratio * 1200], y = [0, 1200]
-    glViewport(0, 0, aspect_ratio * 1200, 1200);
+    if (aspect_ratio < 1) {
+
+        glViewport(0, 0, 1024, int(aspect_ratio * 1024));
+    }
+    else {
+
+        glViewport(0, 0, int(1024 / aspect_ratio), 1024);
+
+    }
 
     // The simulation image is interpreted as a texture
-    GLuint texture = init_texture();
+    init_texture();
 
     // This thing (after linkning) combines the bottom two things into one object
     // NEEDS TO BE BEFORE THE VERTEX BUFFER AND ELEMENT BUFFER CALLS
@@ -62,30 +88,36 @@ void Rendering_engine::OpenGL_init(Initial_conditions_type* p_Init_Conditions) {
     // This thing holds the sequence in which the edges should be connected
     Element_Buffer Element_buffer(this->Vertex_order, sizeof(this->Vertex_order));
 
-    Vertex_array.Linkattrib(Vertex_buffer, 0, 2, GL_FLOAT, 4 * sizeof(float), (void*)0);
-    Vertex_array.Linkattrib(Vertex_buffer, 1, 2, GL_FLOAT, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+    /* Tell openGL that the data inside the vertex buffer at index "0" has "2" components of size "4 * sizeof(float)" and are offset in the array by 0.
+       These "indecies" are specified in the vertex shader - I tell it there that index (called position there) 0 are the vertex coordinates. */
+    Vertex_array.Linkattrib(0, 2, 4 * sizeof(float), (const void*)0);
+
+    /* Tell openGL that the data inside the vertex buffer at index "1" has "2" components of size "4 * sizeof(float)" and are offset in the array by 2 floats.
+       These "indecies" are specified in the vertex shader - I tell it there that index (called position there) 1 are the texture coordinates. */
+    Vertex_array.Linkattrib(1, 2, 4 * sizeof(float), (const void*)(2 * sizeof(float)));
 
     // Generates a Shader object using the shaders defualt.vert and default.frag
-    Shader shaderProgram(static_cast<const char*>(p_Init_Conditions->File_manager_params.Vert_shader_path.c_str()),
-                         static_cast<const char*>(p_Init_Conditions->File_manager_params.Frag_shader_path.c_str()));
+    Shader shaderProgram(static_cast<const char*>(p_Init_Conditions.File_manager_params.Vert_shader_path.c_str()),
+                         static_cast<const char*>(p_Init_Conditions.File_manager_params.Frag_shader_path.c_str()));
 
     shaderProgram.Activate();
 
-    // Generates a float (with an int ID), that scales the output image
-    GLuint uniID = glGetUniformLocation(shaderProgram.ID, "scale");
+    // Returns an integer handle for the variable "scale" inside the shader program.
+    GLuint Scale_factor_handle = glGetUniformLocation(shaderProgram.ID, "scale");
 
-    // Generates an int (with an int ID), that tells the shader *insert what it tells it here*
-    GLuint tex0Uni = glGetUniformLocation(shaderProgram.ID, "tex0");
-    glUniform1i(tex0Uni, 0);
+    // Returns an integer handle for the variable "u_Texture" inside the shader program.
+    GLuint Texture_uniform_handle = glGetUniformLocation(shaderProgram.ID, "u_Texture");
 
-    // Activates the scaler with a value of 1.5f
-    glUniform1f(uniID, 1.5f);
-    // Binds the texture array (RGB values 
-    glBindTexture(GL_TEXTURE_2D, texture);
+    /* Sets the value of the texture uniform to the index of the binded texture (0 in this case). 
+       This tells openGL which texture to sample. */
+    glUniform1i(Texture_uniform_handle, 0);
+
+    // Set the value of the the scaler to 1.5f
+    glUniform1f(Scale_factor_handle, 1.5f);
 
 }
 
-void Rendering_engine::update_rendering_window() {
+void Rendering_engine::update_rendering_window() const {
 
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, this->ray_number_x, this->ray_number_y, 0, GL_RGB, GL_FLOAT, this->texture_buffer);
     // Specify the color of the background
@@ -101,20 +133,9 @@ void Rendering_engine::update_rendering_window() {
 
 }
 
-void Rendering_engine::update_max_intensity(float Intensity) {
+void Rendering_engine::set_pixel_color(float Intensity, int texture_idx) {
 
-    if (Intensity > Max_Intensity) {
-
-        Max_Intensity = Intensity;
-        renormalize_colormap_flag = true;
-
-    }
-
-}
-
-void Rendering_engine::set_pixel_color(float Intensity, int texture_indexer) {
-
-    float x = Intensity / Max_Intensity;
+    float x = Intensity / this->Max_Intensity;
 
     // Red Channel
 
@@ -138,61 +159,29 @@ void Rendering_engine::set_pixel_color(float Intensity, int texture_indexer) {
 
     if (B > 1.0f) { B = 1.0f; }
 
-    texture_buffer[texture_indexer + 0] = R;
-    texture_buffer[texture_indexer + 1] = G;
-    texture_buffer[texture_indexer + 2] = B;
-
-}
-
-void Rendering_engine::set_background_pattern_color(double State_vector[], double old_state[], int texture_indexer, double J) {
-
-    double theta = (State_vector[e_theta] + old_state[e_theta]) / 2;
-    double phi = (State_vector[e_phi] + old_state[e_phi]) / 2;
-
-    if (J*J < 1e-5) {
-
-        phi = phi + M_PI_2;
-
-    }
-
-    float grayscale_value = pow((1 + sin(10 * phi) * sin(10 * theta)) / 2, 1.0 / 5);
-
-    texture_buffer[texture_indexer]     = grayscale_value;
-    texture_buffer[texture_indexer + 1] = grayscale_value;
-    texture_buffer[texture_indexer + 2] = grayscale_value;
+    texture_buffer[texture_idx + 0] = R;
+    texture_buffer[texture_idx + 1] = G;
+    texture_buffer[texture_idx + 2] = B;
 
 }
 
 void Rendering_engine::renormalize_colormap() {
 
-    float current_max{};
+    // TODO: think about simplifying this
+
+    float Current_max{};
 
     for (int index = 0; index <= this->texture_indexer; index += 3) {
 
-        this->renormalize_colormap_flag = false;
+        if (this->Intensity_buffer[int(index / 3)] > Current_max) {
 
-        if (this->Intensity_buffer[int(index / 3)] > current_max) {
-
-            current_max = this->Intensity_buffer[int(index / 3)];
-
-            this->renormalize_colormap_flag = false;
+            Current_max = this->Intensity_buffer[int(index / 3)];
 
         }
 
     }
 
-    this->Max_Intensity = current_max;
-
-    if (this->renormalize_colormap_flag) {
-
-        int lower_index = 0;
-    
-    }
-    else {
-
-        int lower_index = this->texture_indexer - this->ray_number_x * 3 >= 0 ? this->texture_indexer - this->ray_number_x * 3 : 0;
-
-    }
+    this->Max_Intensity = Current_max;
 
     for (int index = 0; index <= this->texture_indexer - 1; index += 3) {
 
@@ -208,34 +197,24 @@ void Rendering_engine::renormalize_colormap() {
 |                                          |
 *******************************************/
 
-Rendering_engine::Vertex_Buffer::Vertex_Buffer(const GLfloat* vertices, GLsizeiptr size) {
+Rendering_engine::Vertex_Buffer::Vertex_Buffer(const GLfloat* Vertex_attribute_data, GLsizeiptr size) {
 
-    glGenBuffers(1, &ID);
-    glBindBuffer(GL_ARRAY_BUFFER, ID);
-    glBufferData(GL_ARRAY_BUFFER, size, vertices, GL_DYNAMIC_DRAW);
+    /* Calls openGL to (internally) allocate one buffer and store its handle in this->Vertex_buffer_ID. */
+    glGenBuffers(1, &this->Vertex_buffer_ID);
 
-}
+    /* Calls openGL to set the above buffer as an active ARRAY_BUFFER (a.e. one that holds vertex attirubtes). */
+    glBindBuffer(GL_ARRAY_BUFFER, this->Vertex_buffer_ID);
 
-void Rendering_engine::Vertex_Buffer::Bind()
-{
-
-    glBindBuffer(GL_ARRAY_BUFFER, ID);
+    /* Calls openGL to store the data that the pointer "Vertex_attribute_data" points to, inside the now active buffer with ID, this->Vertex_buffer_ID. */
+    glBufferData(GL_ARRAY_BUFFER, size, Vertex_attribute_data, GL_DYNAMIC_DRAW);
 
 }
 
-void Rendering_engine::Vertex_Buffer::Unbind()
-{
+void Rendering_engine::Vertex_Buffer::Bind() const { glBindBuffer(GL_ARRAY_BUFFER, this->Vertex_buffer_ID); }
 
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+void Rendering_engine::Vertex_Buffer::Unbind() const { glBindBuffer(GL_ARRAY_BUFFER, 0); }
 
-}
-
-void Rendering_engine::Vertex_Buffer::Delete()
-{
-
-    glDeleteBuffers(1, &ID);
-
-}
+void Rendering_engine::Vertex_Buffer::Delete() const { glDeleteBuffers(1, &this->Vertex_buffer_ID); }
 
 /******************************************
 |                                         |
@@ -245,36 +224,35 @@ void Rendering_engine::Vertex_Buffer::Delete()
 
 Rendering_engine::Vertex_array::Vertex_array()
 {
-    glGenVertexArrays(1, &ID);
+    glGenVertexArrays(1, &this->ID);
 }
 
-void Rendering_engine::Vertex_array::Linkattrib(Vertex_Buffer Vertex_Buffer, GLuint index, GLuint numComponents, GLenum type, GLsizei stride, void* offset) {
+void Rendering_engine::Vertex_array::Linkattrib(GLuint index, GLuint numComponents, GLsizei stride, const void* offset) {
 
-
-    Vertex_Buffer.Bind();
-    glVertexAttribPointer(index, numComponents, type, GL_FALSE, stride, offset);
+    /* Tell openGL that the Vertex attirbutes stored in a buffer with ID "index" and have "cumComponents" many components of type "GL_FLOAT".
+       Further tell openGL that consecutive atributes are speperated by "stride" array elements, and the offset of the first component is "offset". */
+    glVertexAttribPointer(index, numComponents, GL_FLOAT, GL_FALSE, stride, offset);
     // Enable the Vertex Attribute so that OpenGL knows to use it
     glEnableVertexAttribArray(index);
-    Vertex_Buffer.Unbind();
 
 }
 
-void Rendering_engine::Vertex_array::Bind() {
+void Rendering_engine::Vertex_array::Bind() const {
 
-    glBindVertexArray(ID);
+    glBindVertexArray(this->ID);
 
 }
 
-void Rendering_engine::Vertex_array::Unbind() {
+void Rendering_engine::Vertex_array::Unbind() const {
 
     glBindVertexArray(0);
 
 }
 
-void Rendering_engine::Vertex_array::Delete() {
+void Rendering_engine::Vertex_array::Delete() const {
 
 
-    glDeleteVertexArrays(1, &ID);
+    glDeleteVertexArrays(1, &this->ID);
 
 }
 
@@ -286,50 +264,42 @@ void Rendering_engine::Vertex_array::Delete() {
 
 Rendering_engine::Element_Buffer::Element_Buffer(const GLuint* vertices, GLsizeiptr size) {
 
-    glGenBuffers(1, &ID);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ID);
+    glGenBuffers(1, &this->Element_buffer_ID);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, this->Element_buffer_ID);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, size, vertices, GL_DYNAMIC_DRAW);
 
 }
 
-void Rendering_engine::Element_Buffer::Bind()
-{
+void Rendering_engine::Element_Buffer::Bind() const { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, this->Element_buffer_ID); }
 
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ID);
+void Rendering_engine::Element_Buffer::Unbind() const { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0); }
 
-}
-
-void Rendering_engine::Element_Buffer::Unbind()
-{
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-
-}
-
-void Rendering_engine::Element_Buffer::Delete()
-{
-
-    glDeleteBuffers(1, &ID);
-
-}
+void Rendering_engine::Element_Buffer::Delete() const { glDeleteBuffers(1, &this->Element_buffer_ID); }
 
 GLuint Rendering_engine::init_texture() {
 
-    // Texture
+    /* Declares a texture hangle (uint) that numbers the different textures. */
+    GLuint texture_handle;
 
-    GLuint texture;
-    glGenTextures(1, &texture);
+    /* Calls openGL to (internally) generate a texture and store its label in the "texture_handle" variable. */
+    glGenTextures(1, &texture_handle);
 
+    /* Calls openGL to set the current ative texture to be the one in its internal "slot 0". */
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture);
 
+    /* Calls openGL to allocate the active "slot 0" texture to the one generated above. */
+    glBindTexture(GL_TEXTURE_2D, texture_handle);
+
+    /* Calls openGL to set the pixel interpolation to be linear. */
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_LINEAR);
+    /* Calls openGL to set the image to clamp to the edge, rather than repeat.
+       In theory this shouldn't matter for my use case? */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     
-    return texture;
+    return texture_handle;
 }
 
 std::string Rendering_engine::get_file_contents(const char* filename, std::string file_type)
@@ -344,7 +314,8 @@ std::string Rendering_engine::get_file_contents(const char* filename, std::strin
         in.seekg(0, std::ios::beg);
         in.read(&contents[0], contents.size());
         in.close();
-        return(contents);
+
+        return contents;
 
     }
     else {
@@ -381,12 +352,12 @@ Rendering_engine::Shader::Shader(const char* vertexFile, const char* fragmentFil
     glCompileShader(fragmentShader);
 
     // Create Shader Program Object and get its reference
-    ID = glCreateProgram();
+    this->ID = glCreateProgram();
     // Attach the Vertex and Fragment Shaders to the Shader Program
-    glAttachShader(ID, vertexShader);
-    glAttachShader(ID, fragmentShader);
+    glAttachShader(this->ID, vertexShader);
+    glAttachShader(this->ID, fragmentShader);
     // Wrap-up/Link all the shaders together into the Shader Program
-    glLinkProgram(ID);
+    glLinkProgram(this->ID);
 
     // Delete the now useless Vertex and Fragment Shader objects
     glDeleteShader(vertexShader);
@@ -394,28 +365,28 @@ Rendering_engine::Shader::Shader(const char* vertexFile, const char* fragmentFil
 
 }
 
-void Rendering_engine::Shader::Activate() {
+void Rendering_engine::Shader::Activate() const {
 
-    glUseProgram(ID);
-    
-
-}
-
-void Rendering_engine::Shader::Delete() {
-
-    glDeleteProgram(ID);
+    glUseProgram(this->ID);
 
 }
 
-void Rendering_engine::Window_Callbacks::define_button_callbacks(GLFWwindow* window, int key, int scancode, int action, int mods) {
+void Rendering_engine::Shader::Delete() const {
+
+    glDeleteProgram(this->ID);
+
+}
+
+// GSL expects the first argument to be a window handle, the second argument to be an int "scancode" and the final to be an int "mods". I dont use them, so I do not label them
+void Rendering_engine::Window_Callbacks::define_button_callbacks(GLFWwindow*, int key, int, int action, int) {
     
     if (key == GLFW_KEY_UP && action == GLFW_PRESS) {
 
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
     }
 
@@ -424,14 +395,14 @@ void Rendering_engine::Window_Callbacks::define_button_callbacks(GLFWwindow* win
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
     }
 
 }
 
-void Rendering_engine::Free_memory() {
+void Rendering_engine::Free_memory() const {
 
     free(this->Intensity_buffer);
     free(this->texture_buffer);

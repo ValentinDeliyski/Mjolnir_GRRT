@@ -1,352 +1,691 @@
 #pragma once
-#include "Enumerations.h"
+#include <Accretion_disk/Disk_Structs.h>
+#include <Hotspot/Hotspot_Structs.h>
+#include <Integrator_Structs.h>
+#include <Enumerations.h>
 #include <string>
 
-struct Disk_model_parameters_type {
+/* Declaring these here, so I dont have to include their headers,
+   which hold a whole bunch of function declarations that are not needed in this header. */
 
-    Ensamble_enums Ensamble_type;
-    Profile_enums Density_profile_type;
-    Profile_enums Temperature_profile_type;
-    Velocity_enums Velocity_profile_type;
-
-    double Electron_density_scale;
-    double Electron_temperature_scale;
-    double Magnetization;
-
-    double Mag_field_geometry[3];
-
-    /* ----------- Power law density profile parameters ----------- */
-
-    double Power_law_disk_opening_angle;
-    double Power_law_density_R_0;
-    double Power_law_density_R_cutoff;
-    double Power_law_density_cutoff_scale;
-    double Power_law_density_radial_power_law;
-
-    /* -------- Exponential law density profile parameters ------- */
-
-    double Exp_law_density_height_scale;
-    double Exp_law_density_radial_scale;
-
-    /* --------- Power law temperature profile parameters -------- */
-
-    double Power_law_temperature_R_0;
-    double Power_law_temperature_R_cutoff;
-    double Power_law_temperature_cutoff_scale;
-    double Power_law_temperature_radial_power_law;
-
-    /* -------- Exponential law temperature profile parameters ------- */
-
-    double Exp_law_temperature_height_scale;
-    double Exp_law_temperature_radial_scale;
-
-};
+class Spacetime_Base_Class;
+class Emission_models_class;
+class Novikov_Thorne_Model_class;
+class Observer_class;
+class File_manager_class;
+class Geodesic_Integrator_class;
+struct Disk_model_type;
 
 struct Magnetic_fields_type {
 
-    double B_field_plasma_frame[4];
-    double B_field_coord_frame[4];
-    double B_field_plasma_frame_norm;
+    /*! @brief The magnetic field 4-vector in the plasma frame in units of [G]. */
+    double B_field_plasma_frame[4]{};
+
+    /*! @brief The magnetic field 4-vector in the coordinate frame in units of [G]. */
+    double B_field_eulerian_frame[4]{};
+
+    /*! @brief The magnitude of the magnetic field in the plasma frame in units of [G]. */
+    double B_field_plasma_frame_norm{};
 
 };
 
-struct Hotspot_model_parameters_type {
+struct Emission_medium_state_type {
 
-    /* Specifies the statistical ensamble of the hotspot. */
-    Ensamble_enums Ensamble_type; 
+    /*! @brief The number density of the emission medium at the current point in units of [1 / cm^3]. */
+    double Density{};
 
-    /* Specifies the density profile of the hotspot. The current supported profiles are:
-        - Gaussian
-        - Sphere with a constant Radius  */
-    Profile_enums Density_profile_type; 
+    /*! @brief The temperature of the emission medium at the current point in units of [K]. */
+    double Temperature{};
 
-    /* Specifies the temperature profile of the hotspot. The current supported profiles are:
-        - Gaussian
-        - Sphere with a constant Radius */
-    Profile_enums Temperature_profile_type; 
+    /*! @brief Pointer to the plasma velocity array at the current point in geometric units and local coordinates. */
+    double Plasma_Velocity[4];
 
-    /* Specifies the velocity profile of the hotspot. */
-    Velocity_enums Velocity_profile_type;  
+    /*! @brief Struct that holds the magnetic field in local coordinates. */
+    Magnetic_fields_type Magnetic_fields{};
 
-    /* The hotspot potision, specified as [Distance, Polar Angle, Azimuth Angle] */
-    double Position[3]; 
+    /*! @brief Enum that specifies which emission medium is being considered. */
+    Ensamble_enums Ensamble_type{};
 
-    /* The hotspot is modelled as a localized Gaussian overdensity.
-     * The density, temperature and overall time evolution profiles are specified with
-     * their respective standard deviations.
-     */
+};
 
-     /* Standard deviation of the Gaussian density profile. */
-    double Density_spread;     
+struct Hotspot_position_type {
 
-    /* Standard deviation of the Gaussian temperature profile. */
-    double Temperature_spread; 
+    /*! @brief The distance to the hotspot center in geometric units. */
+    double Distance{};
 
-    /* Standard deviation of the Gaussian temporal profile. Setting this to zero ignores the time 
-       evolution of the hotspot profile. */
-    double Temporal_spread;   
+    /*! @brief The polar angle to the hotspot center in units of [Rad]. */
+    double Inclination{};
 
-    /* Radius of the hotspot. Only affects the Spherical profile. */
-    double Radius; 
+    /*! @brief The azimuthal angle to the hotspot center in units of [Rad].*/
+    double Azimuth{};
 
-    /* Coordinate time of maximum hotspot emission */
-    double Coord_time_at_max; 
+    /*! @brief The X coordinate of the hotspot center in geometric units. */
+    double x{};
 
-    /* The peak density value. */
-    double Electron_density_scale;     
+    /*! @brief The Y coordinate of the hotspot center in geometric units. */
+    double y{};
 
-    /* The peak temperature value. */
-    double Electron_temperature_scale; 
+    /*! @brief The Z coordinate of the hotspot center in geometric units. */
+    double z{};
 
-    /* The hotspot magnetization value. */
-    double Magnetization;   
-
-    /* The constant magnetic field geometry in the plasma rest frame.
-       The components are specified as [B_r, B_theta, B_phi]. */
-    double Mag_field_geometry[3];
+    bool Validity_flag;
 
 };
 
 struct Emission_model_parameters_type {
 
-    // --------------- Thermal Synchotron Model --------------- //
-    // It is fully determined by the electron density and temperature
+    /* ================= Thermal Synchrotron Model ================== */
+    /* It is fully determined by the electron density and temperature */
 
-    // ----------- Phenomenological Synchotron Model ---------- //
+    /* ============= Phenomenological Synchrotron Model ============= */
 
-    double Phenomenological_emission_coeff;
-    double Phenomenological_absorbtion_coeff;
-    double Phenomenological_emission_power_law;  // emission   ~ pow( redshift, EMISSION_POWER_LAW )
-    double Phenomenological_source_f_power_law;  // absorbtion ~ pow( redshift, SOURCE_F_POWER_LAW + EMISSION_POWER_LAW )
+     /*! @brief The emission is scales linearly with this parameter. It has units of [erg / s / sr / Hz]. */
+    double Phenomenological_emission_coeff{};
 
-    // ---------------- Kappa Synchotron Model ---------------- //
+    /*! @brief The absorbtion scales linearly with this parameter. It has units of [cm^-1]. */
+    double Phenomenological_absorbtion_coeff{};
 
-    double Kappa;
+    /*! @brief The emission scales as pow(redshift, Phenomenological_emission_power_law). */
+    double Phenomenological_emission_power_law{};
+
+    /*! @brief The source function scales as pow(redshift, Phenomenological_source_f_power_law). */
+    double Phenomenological_source_f_power_law{};
+
+    /* ================== Kappa Synchrotron Model ================== */
+
+    /*! @brief The free dimentionless parameter for the kappa distribution. */
+    double Kappa{};
+
+    /* ==================== Debug Emission model ==================== */
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_j_I_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_j_Q_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_j_U_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_j_V_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_alpha_I_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_alpha_Q_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_alpha_U_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_alpha_V_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_rho_I_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_rho_Q_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_rho_U_value{};
+
+    /*! @brief Constant value used for testing in the e_Debug_constant_functions emission model. */
+    double Debug_rho_V_value{};
+
+};
+
+struct Numerical_metric_potentials_type {
+
+    double exp_2F_0{};
+    double exp_2F_1{};
+    double exp_2F_2{};
+    double W{};
+
+};
+
+struct Numerical_metric_params_type {
+
+    Spline_selection_enums e_Spline_type{};
+
+    Compactification_scheme_enums e_Compactificaton_type{};
+
+    /*! @brief The horizon radius. NOTE: This is NOT normalized to the mass. */ 
+    double Horizon_radius{};
+
+    /*! @brief The numerical star radius at the equator. NOTE: This is NOT normalized to the mass. */
+    double Star_radius{};
+
+    /* ============ Pointers to the numerical metric potentials ============ = */
+
+    double* Raw_F_0_data{};
+    double* Raw_F_1_data{};
+    double* Raw_F_2_data{};
+    double* Raw_W_data{};
+
+    /* ============ Pointers to the numerical metric potentials control vector arrays ============ = */
+
+    double* Raw_Surface_compactified_coord{};
+    /* mu = cos(theta) */
+    double* Raw_Surface_mu_coord{};
+
+    size_t Surface_grid_size{};
+    double Surface_mu_max{};
+    double Surface_mu_min{};
+
+    /* ============ Pointers to the coordinate grid, its step and control vector arrays ============ = */
+
+    double* Compactified_radial_grid{};
+    size_t Radial_grid_size{};
+    double Radial_grid_max{};
+    double Radial_grid_min{};
+
+    double* Theta_grid{};
+    size_t Theta_grid_size{};
+    double Theta_grid_max{};
+    double Theta_grid_min{};
+
+    /*! @brief Enum that decides which anzatz to use for the numerical metric line element. */
+    Numerical_Anzatz_enums e_Anzatz{};
+
+    /* @brief String with the full path to the metric csv. */
+    std::string Metric_file_path{};
+
+    /* @brief String with the full path to the stellar surface csv. */
+    std::string Stellar_surface_file_path{};
+
+};
+
+struct Spline_arguments_type {
+
+    /*! @brief The interpolated radial coordinate. */
+    double r_coord{};
+
+    /*! @brief The interpolated compactified radial coordinate. */
+    double r_coord_compactified{};
+
+    double Theta_coord;
+
 };
 
 struct Metric_parameters_type {
 
-    Spacetime_enums e_Spacetime;
+    /*! @brief Enum that specifies the active spacetime. */
+    Spacetime_enums e_Spacetime{};
 
     /* ============ Wormhole Specific Parameters ============ = */
 
-    double Redshift_Parameter;
-    double R_throat;
-    bool Stop_At_Throat;
+     /*! @brief The Wormhole lapse function is given by exp(-M / r - Redshift_param * (M / r)^2). */
+    double Redshift_Parameter{};
+
+    /*! @brief The Wormhole g_rr function is given by 1. / (1 - R_throat / r). */
+    double R_throat{};
+
+    /*! @brief Boolean that decides weather to allow photons to cross the Worhmole throat. */
+    bool Stop_At_Throat{};
 
     /* ============ Janis-Newman-Winicour Specific Parameters ============ = */
 
-    double JNW_Gamma_Parameter;
-    
+    double JNW_Gamma_Parameter{};
+
     /* ============ Gauss-Bonnet Specific Parameters ============ = */
 
-    double GB_Gamma_Parameter;
+    double GB_Gamma_Parameter{};
 
     /* ============ Regular Black Hole Specific Parameters ============ = */
 
-    double RBH_Parameter;
+    double RBH_Parameter{};
 
     /* ============ Black Hole w Dark Matter Halo Specific Parameters ============ = */
 
-    double Compactness;
-    double Halo_Mass;
+    double Compactness{};
+    double Halo_Mass{};
+
+    Numerical_metric_params_type Numerical_metric_params{};
 
     /* ============ Generic Parameters ============ = */
 
-    double Spin; // Only affects Kerr and the Wormhole
+    double Mass{};
+
+    double Spin{}; // Only affects Kerr and the Wormhole
+
+    /*! @brief Radial distance after which we stop the integration. */
+    double Scattering_radius{};
+
+    /*! @brief The minimum distance to special surfaces (event horizons, WH throat, ...), after which we stop the integration. */
+    double Min_distance_to_singular_point{};
 
 };
 
-struct Precomputed_e_pitch_angles {
+struct Precomputed_e_pitch_angles_type {
 
-    double* sin_electron_pitch_angles;
-    double* cos_electron_pitch_angles;
+    std::unique_ptr<double[]> sin_electron_pitch_angles;
+    std::unique_ptr<double[]> cos_electron_pitch_angles;
 
-    // Used in the thermal synchotron emission functions
+    // === Used in the thermal synchotron emission functions === //
 
-    double* one_over_sqrt_sin;
-    double* one_over_cbrt_sin;
+    /*! @brief 1. / sqrt(sin) */
+    std::unique_ptr<double[]> one_over_sqrt_sin;
 
-    // Used in the thermal synchotron Faradey functions
+    /*! @brief 1. / cbrt(sin) */
+    std::unique_ptr<double[]> one_over_cbrt_sin;
 
-    double* one_over_sin_to_1_point_035;
-    double* one_over_sin_to_1_point_2_over_2;
+    // === Used in the thermal synchotron Faraday functions === //
 
-    // Used in the kappa synchotron emission functions
+     /*! @brief 1. / pow(sin, 0.5175) */
+    std::unique_ptr<double[]> one_over_sin_to_0_p_5175;
 
-    double* one_over_sin_to_7_over_20;
-};
+    /*! @brief 1. / pow(sin, 0.6) */
+    std::unique_ptr<double[]> one_over_sin_to_0_p_6;
 
-struct Thermal_emission_f_arguments {
+    /*! @brief 1. / pow(sin, 0.7515) */
+    std::unique_ptr<double[]> one_over_sin_to_0_p_7515;
 
-    double X;
-    double sqrt_X;
-    double cbrt_X;
-    double frequency;
+    // === Used in the kappa synchotron emission functions === //
 
-};
-
-struct Thermal_faradey_f_arguments {
-
-    double X;
-    double X_to_1_point_035;
-    double X_to_1_point_2;
-    double frequency;
+    /*! @brief 1. / pow(sin, 7. / 20) */
+    std::unique_ptr<double[]> one_over_sin_to_7_over_20;
 
 };
 
-struct Kappa_transfer_f_arguments {
+struct Thermal_transfer_f_arguments_type {
 
-    double X;
-    double sqrt_X;
-    double cbrt_X;
-    double X_to_7_over_20;
-    double kappa;
-    double sin_emission_angle;
-    double T_electron_dim;
+    /*! @brief The dimensionless parameter that the thermal fit functions depend on. */
+    double X{};
+
+    /*! @brief sqrt(X). */
+    double sqrt_X{};
+
+    /*! @brief cbrt(X). */
+    double cbrt_X{};
+
+    /*! @brief pow(X, 0.5175). */
+    double X_to_0_p_5175{};
+
+    /*! @brief pow(X, 0.6). */
+    double X_to_0_p_6{};
+
+    /*! @brief pow(X, 0.7515). */
+    double X_to_0_p_7515{};
+
+    /*! @brief The dimensionless electron temperature at the current point. */
+    double T_electron_dim{};
+
+    /*! @brief pow(X, 24. / 25). */
+    double T_electron_dim_to_24_25{};
+
+    /*! @brief Sin of the emission angle. */
+    double sin_pitch_angle{};
+
+    /*! @brief Cos of the emission angle. */
+    double cos_pitch_angle{};
+
+    /*! @brief The current photon frequency in units of [Hz]. */
+    double frequency{};
+
+};
+
+struct Kappa_transfer_f_arguments_type {
+
+    /*! @brief The dimensionless parameter that the kappa fit functions depend on. */
+    double X{};
+
+    /*! @brief sqrt(X). */
+    double sqrt_X{};
+
+    /*! @brief cbrt(X). */
+    double cbrt_X{};
+
+    /*! @brief pow(X, 7. / 20). */
+    double X_to_7_over_20{};
+
+    /*! @brief The dimensionless electron temperature at the current point. */
+    double T_electron_dim{};
+
+    /*! @brief Sin of the emission angle. */
+    double sin_emission_angle{};
+
+    /*! @brief Cos of the emission angle. */
+    double cos_emission_angle{};
+
+    /*! @brief The kappa parameter. */
+    double kappa{};
+
+    /*! @brief The current photon frequency in units of [Hz]. */
+    double frequency{};
+
+};
+
+struct Phenomenological_transfer_f_arguments_type {
+
+    /*! @brief The redshift at the current point. */
+    double redshift{};
+
+    /*! @brief The cyclotron frequency at the current point in units of [Hz]. */
+    double f_cyclo{};
+
+    /*! @brief The current photon frequency in units of [Hz]. */
+    double frequency{};
+
+};
+
+struct Transfer_functions_type {
+
+    /*! @brief Array that holds the current emission functions for all polarizations. */
+    double Emission_functions[e_Stokes_param_num]{};
+
+    /*! @brief Array that holds the current Faraday functions for all polarizations. */
+    double Faraday_functions[e_Stokes_param_num]{};
+
+    /*! @brief Array that holds the current absorbtion functions for all polarizations. */
+    double Absorbtion_functions[e_Stokes_param_num]{};
 
 };
 
 struct Metric_type {
 
-    double Metric[4][4];
-    double Lapse_function;
-    double Shift_function;
+    /*! @brief The metric tensor. */
+    double Metric[4][4]{};
+
+    /*! @brief The metric lapse function. */
+    double Lapse_function{};
+
+    /*! @brief The metric shift function. */
+    double Shift_function{};
 
 };
 
-struct Integrator_parameters_type {
+struct von_Zeipel_cylinder_condition_wrapper_struct {
 
-    Step_controller_type_enums Controller_type;
+    Disk_model_type* Disk_model{};
 
-    double PID_gain_I;
-    double PID_gain_P;
-    double PID_gain_D;
-    double Gustafsson_k1;
-    double Gustafsson_k2;
-    double Max_rel_step_increase;
-    double Min_rel_step_increase;
-    double Init_stepzie;
-    double RK_45_accuracy;
-    double Safety_1;
-    double Safety_2;
-    double Simpson_accuracy;
-    int Max_integration_count;
+    Metric_type Metric{};
+
+    double r_0_offset[10];
+
+    int n_roots_discarded;
 
 };
 
 struct Observer_parameters_type {
 
-    double distance;
-    double inclination;
-    double azimuth;
+    /*! @brief The moment of observation, relative to the central object dynamics, in geometric units. */
+    double init_time{};
 
-    double x_min;
-    double x_max;
-    double y_min;
-    double y_max;
+    /*! @brief The distance to the observer in geometric units. */
+    double distance{};
 
-    int resolution_x;
-    int resolution_y;
+    /*! @brief The observer's polar angle in units of [Rad]. */
+    double inclination{};
 
-    double obs_frequency;
-    double cam_rotation_angle;
+    /*! @brief The azimuthal angle of the observer in units of [Rad]. */
+    double azimuth{};
 
-    bool include_polarization;
+    /*! @brief The minimum linear X coordinate of the observer's image. */
+    double x_min{};
 
-};
+    /*! @brief The maximum linear X coordinate of the observer's image. */
+    double x_max{};
 
-struct NT_parameters_type {
+    /*! @brief The minimum linear Y coordinate of the observer's image. */
+    double y_min{};
 
-    double r_in;
-    double r_out;
-    bool evaluate_NT_disk;
+    /*! @brief The maximum linear Y coordinate of the observer's image. */
+    double y_max{};
+
+    /*! @brief The minimum angular X coordinate of the observer's image. */
+    double x_angle_min{};
+
+    /*! @brief The maximum angular X coordinate of the observer's image. */
+    double x_angle_max{};
+
+    /*! @brief The minimum angular Y coordinate of the observer's image. */
+    double y_angle_min{};
+
+    /*! @brief The maximum angular Y coordinate of the observer's image. */
+    double y_angle_max{};
+
+    /*! @brief Flag that determines which coordinates (linear or angular) to use for setting up the viewing window. */
+    bool Use_angular_coords{};
+
+    /*! @brief The observation frequency in units of [Hz]. */
+    double obs_frequency{};
+
+    /*! @brief The observer's rotation angle along the line of sight in units of [Rad].*/
+    double cam_rotation_angle{};
+
+    /*! @brief The resolution along the X axis of the observer's image. */
+    int resolution_x{};
+
+    /*! @brief The resolution along the Y axis of the observer's image. */
+    int resolution_y{};
+
+    /*! @brief Flag that decides weather to include polarization in the radiative transfer. */
+    bool include_polarization{};
 
 };
 
 struct File_manager_parameters {
 
-    std::string Sim_mode_2_imput_path;
-    std::string Output_file_directory;
-    std::string Common_file_names;
-    std::string Vert_shader_path;
-    std::string Frag_shader_path;
-    std::string Simulation_name;
-    bool Truncate_files;
+    /*! @brief The full path for the input file for simulation mode 2. */
+    std::string Sim_mode_1_imput_path{};
+
+    /*! @brief The full path for the output file directory. The actual simulation results get stored in the
+       ...Output_file_directory\\Simulation_name folder. */
+    std::string Output_file_directory{};
+
+    /*! @brief The common part of the names for all output files. These get _nX appended to them, where X is the image order. */
+    std::string Common_file_names{};
+
+    /*! @brief The full path to the vertex shader file. */
+    std::string Vert_shader_path{};
+
+    /*! @brief The full path to the fragment shader file. */
+    std::string Frag_shader_path{};
+
+    /*! @brief THe simulation name. */
+    std::string Simulation_name{};
+
+    /*! @brief Flag that decieds weather to trncate the output files or not. */
+    bool Truncate_files{};
 
 };
 
 struct Initial_conditions_type {
 
-    int Simulation_mode;
-    int Sim_mode_2_param_value_number;
-    int Emission_pitch_angle_samples_to_average;
-    bool Average_electron_pitch_angle;
-    double Sim_mode_3_X_init;
-    double Sim_mode_3_Y_init;
+    /*! @brief Struct that holds the file manager parameters. */
+    File_manager_parameters File_manager_params{};
 
-    double init_metric[4][4];
-    double init_metric_Redshift_func;
-    double init_metric_Shitft_func;
-    double init_Three_Momentum[4];
-    double central_object_mass;
+    /*! @brief Struct that holds the disk model parameters. */
+    Disk_model_parameters_type Disk_params{};
 
-    Disk_model_parameters_type Disk_params;
-    Hotspot_model_parameters_type Hotspot_params;
-    Emission_model_parameters_type Emission_params;
-    Metric_parameters_type Metric_params;
-    Integrator_parameters_type Integrator_params;
-    Observer_parameters_type Observer_params;
-    NT_parameters_type NT_params;
-    File_manager_parameters File_manager_params;
+    /*! @brief Struct that holds the inital metric (evaluated at the observer). */
+    Metric_type Init_metric{};
 
+    /*! @brief Struct that holds the hotspot model parameters. */
+    Hotspot_model_parameters_type Hotspot_params{};
+
+    /*! @brief Struct that holds the integrator parameters. */
+    Integrator_parameters_type Integrator_params{};
+
+    /*! @brief Struct that holds the observer parameters. */
+    Observer_parameters_type Observer_params{};
+
+    /*! @brief Struct that holds the metric parameters. */
+    Metric_parameters_type Metric_parameters{};
+
+    /*! @brief Struct that holds the emission model parameters. */
+    Emission_model_parameters_type Emission_params{};
+
+    Order_counging_enums e_Order_counting_scheme{};
+
+    /*! @brief Initial condition for simulation mode 3. The image X coordiante is used to compute the initial azimuthal momentum. */
+    double Sim_mode_2_X_init{};
+
+    /*! @brief Initial condition for simulation mode 3. The image Y coodirnate is used to compute the initial polar momentum. */
+    double Sim_mode_2_Y_init{};
+
+    /*! @brief The initial photon momentum. */
+    double Init_Momentum[4]{};
+
+    /*! @brief The central object mass in units of [M_sun]. */
+    double central_object_mass{};
+
+    /*! @brief Enum that specifies the currently active simulation mode. */
+    Simulation_mode_enums Simulation_mode{};
+
+    /*! @brief The number of metric parameter values that will be used during simulation mode 2.
+       I usually use this mode to do "parameter sweeps", so this comes in handy when parsing the results. */
+    int Sim_mode_1_param_value_number{};
+
+    /*! @brief The number of samples of the electron pitch angle to use when averaging the emission.
+       NOTE: This only has an effect if Average_electron_pitch_angle is set to "ture". */
+    int Emission_pitch_angle_samples_to_average{};
+
+    /*! @brief Boolean flag that decides weather to print the simulation metadata to the console. */
+    bool Print_to_console{};
+
+    /*! @brief Boolean flag that decides weather to average the emission over the electron pitch angle. */
+    bool Average_electron_pitch_angle{};
+
+    /*! @brief The maximum image order for which the radiative transfer will be evaluated.
+       NOTE: For image orders above this, the ray is still propagated, along with the parallel transport
+       of the polarization vector */
+    int Max_order{};
+
+    /*! @brief The minimum image order for which the radiative transfer will be evaluated.
+       NOTE: For image orders blow this, the ray is still propagated, along with the parallel transport
+       of the polarization vector (though the stokes vector will be zero, so the "if" statement in which
+       the parallel transport is placed won't pass, so really only the ray will be propagated). */
+    int Min_order{};
 
 };
-
-class Spacetime_Base_Class;
-class Generic_Optically_Thin_Model;
-class Novikov_Thorne_Model;
-class Observer_class;
-class File_manager_class;
 
 struct Simulation_Context_type {
 
-    Initial_conditions_type* p_Init_Conditions;
+    /*! @brief Pointer to the struct that holds the initial conditions. */
+    std::shared_ptr<Initial_conditions_type> p_Init_Conditions;
 
-    Spacetime_Base_Class* p_Spacetime;
-    Observer_class*       p_Observer;
+    /*! @brief Pointer to the class that holds all the spacetime related functions. */
+    std::shared_ptr<Spacetime_Base_Class> p_Spacetime;
 
-    Generic_Optically_Thin_Model* p_GOT_Model;
-    Novikov_Thorne_Model* p_NT_model;
+    /*! @brief Pointer to the class that holds all the observer related functions. */
+    std::shared_ptr<Observer_class> p_Observer;
 
-    File_manager_class* File_manager;
+    /*! @brief Pointer to the class that holds all the emission medium related functions. */
+    std::shared_ptr<Emission_models_class> p_Emission_Model;
+
+    /*! @brief Pointer to the class that holds all the Novikov-Thorne related functions. */
+    std::unique_ptr<Novikov_Thorne_Model_class> p_NT_model;
 
 };
 
-struct s_Ray_log_type {
+struct Ray_log_type {
 
-    double *Ray_path_log;
-    double *Ray_emission_log[4];
-    int Log_offset;
-    int Log_length;
+    /* Pointer to the arrays that hold the Stokes vector along the photon trajectory. */
+    std::unique_ptr<double[]> Ray_emission_log[e_Stokes_param_num];
+
+    /* Pointer to the arrays that hold the projected polarization vector in the ZAMO basis. */
+    std::unique_ptr<double[]> Ray_polarization_log[2];
+
+    /* Pointer to the array that holds the entire photon trajectory in local coordinates. */
+    std::unique_ptr<double[]> Ray_path_log_local;
+
+    /* Pointer to the array that holds the entire photon trajectory in global coordinates. */
+    std::unique_ptr<double[]> Ray_path_log_global;
+
+    // TODO: I think I can get rid of this...
+    /* Int that specifies where in the log to write.
+       This exists for the sole purpose of minimizing the number of arguments in the functions that write to the photon log. */
+    size_t Log_offset{};
+
+    /* The length of the photon log. */
+    size_t Log_length{};
+
+};
+
+struct Adaptive_RK_Integrator_debug_type {
+
+    /*! @brief Pointer to the log of the state error. Used only in sim mode Make_geodesic_log. */
+    std::unique_ptr<double[]> State_error_history;
+
+    /*! @brief Pointer to the log of the number of rejected steps. Used only in sim mode Make_geodesic_log. */
+    std::unique_ptr<double[]> N_steps_rejected;
+
+};
+
+// TODO - implement these properly
+
+struct Polarization_debug_type {
+
+    std::unique_ptr<double[]> Polarization_fourvec[4];
+
+    std::unique_ptr<double[]> PW_constant[2];
 
 };
 
 struct Results_type {
 
-    double Flux_NT[ORDER_NUM]{};
-    double Redshift_NT[ORDER_NUM]{};
+    /*! @brief Shared pointer to the struct that holds the photon logs. */
+    std::shared_ptr<Ray_log_type> Ray_log_struct;
 
-    double Intensity[ORDER_NUM][STOKES_PARAM_NUM]{};
+    /*! @brief The struct that tholds the metric parameters. */
+    Metric_parameters_type Metric_parameters{};
+
+    std::shared_ptr<Polarization_debug_type> Polarization_debug_log;
+
+    /*! @brief The struct that holds the adaptive integrator debug parameters log. */
+    Adaptive_RK_Integrator_debug_type RK_integrator_debug_log{};
+
+    /*! @brief Array that holds the integrated intensity for each polarization component. */
+    double Intensity[e_Stokes_param_num]{};
+
+    /*! @brief Array that holds the photon state vector when the integration is terminated. */
+    double Final_State_Vector[e_Full_state_size]{};
+
+    /*! @brief Array that holds the state vector at the emission point of the Novikov-Thorne disk.
+       This exists for use in simulation mode 2. */
+    double Thin_Disk_State_Vector[e_Dynamic_state_size]{};
+
+    /*! @brief Array that holds the phi and theta coordinates of the ray when it reaches the scattering radius. */
+    double Celestial_sphere_crossing_coords[e_Full_state_size]{};
+
+    /*! @brief Boolean that keeps track weather the Novikov-Thorne disk was found by the ray (going from the observer backwards).
+        This exists so the disk image orders overlap correctly in the final image. */
+    bool NT_Disk_found{};
+
+    /*! @brief Array that holds the Novikov-Thorne disk flux. */
+    double Flux_NT{};
+
+    /*! @brief Array that holds the Novikov-Thorne disk polariation vector (transported to the observer) in the ZAMO frame. 
+        NOTE: For thick disks the "primitive" results are the Stokes parameters, rather than a polarization vector. 
+              This is why this variable is only used for the thin disks. */
+    double Projected_polarization_vector[2]{};
+
+    /*! @brief Array that holds the Novikov-Thorne disk redshift. */
+    double Redshift_NT{};
+
     double Optical_Depth{};
 
-    double Source_Coords[4][ORDER_NUM]{};
-    double Photon_Momentum[4][ORDER_NUM]{};
+    double Faraday_Q_Depth{};
 
+    double Faraday_V_Depth{};
+
+    /*! @brief Array that holds the coordinates of the image on the observer plane.
+        NOTE: These get affected by the cam_rotation_angle parameter of the observer. */
     double Image_Coords[2]{};
 
-    s_Ray_log_type Ray_log_struct;
+    Integration_status_enums e_Integration_status{};
+    
+};
 
-    Metric_parameters_type Parameters{};
+struct Debug_mode_struct {
+
+    int Array_length;
+
+    std::unique_ptr<double[]> NT_Flux_integral_array;
+    std::unique_ptr<double[]> NT_Flux_r_coord_array;
+
 
 };

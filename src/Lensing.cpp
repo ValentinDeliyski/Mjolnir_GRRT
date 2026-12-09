@@ -1,292 +1,147 @@
-#pragma once
-
 #define _USE_MATH_DEFINES
-
+#include "IO_files.h"
 #include "Enumerations.h"
 #include "Constants.h"
 #include "Spacetimes.h"
-#include "Disk_Models.h"
-#include "IO_files.h"
+
+#include "Novikov_Thorne_model.h"
+#include "Emission_Models.h"
+#include "Accretion_disk/Disk_Models.h"
+
 #include "General_GR_functions.h"
 #include "General_math_functions.h"
+
 #include "Rendering_Engine.h"
-#include "Radiative_Transfer.h"
 
 #include "Lensing.h"
+#include "Integrators.h"
+
+#include "Emission_integrator.h"
+
 #include <iostream>
 #include <complex>
 
-void static log_ray_path(double State_Vector[], Results_type* s_Ray_Results, Step_controller Controller, Initial_conditions_type* p_Init_Conditions){
-
-    int &log_offset = s_Ray_Results->Ray_log_struct.Log_offset;
-    double& R_throat = p_Init_Conditions->Metric_params.R_throat;
-
-    // The loop continues up untill e_path_log_number - 2 in order to exclude the log step from the loop,
-    // because its not parat of the photon state vector - I take care of it after the loop "by hand".
-
-    for (int index = 0; index <= e_State_Number - 1; index++) {
-
-        s_Ray_Results->Ray_log_struct.Ray_path_log[index + log_offset * e_State_Number] = State_Vector[index];
-
-        // The wormhole metric works with a "global" radial coordinate, that goes negative on the other side of the throat.
-        // The emission model can't work with this coordinate, so I log the normal spherical radial coordinate instead. 
-
-        if (p_Init_Conditions->Metric_params.e_Spacetime == Wormhole && index == e_r) {
-
-            s_Ray_Results->Ray_log_struct.Ray_path_log[e_r + log_offset * e_State_Number] = sqrt(State_Vector[e_r] * State_Vector[e_r] + R_throat * R_throat);
-
-        }
-
-    }
-
-    s_Ray_Results->Ray_log_struct.Ray_path_log[e_step + log_offset * e_State_Number] = Controller.step;
-
-}
-
-void static log_ray_emission(double Stokes_Vector[STOKES_PARAM_NUM], double Optical_depth, Results_type* s_Ray_Results, int log_index) {
-    
-    for (int stokes_idx = 0; stokes_idx <= STOKES_PARAM_NUM - 1; stokes_idx++) {
-
-        s_Ray_Results->Ray_log_struct.Ray_emission_log[stokes_idx][0 + 2 * log_index] = Stokes_Vector[stokes_idx];
-        s_Ray_Results->Ray_log_struct.Ray_emission_log[stokes_idx][1 + 2 * log_index] = Optical_depth;
-    }
-
-}
-
-void static Evaluate_Equatorial_Disk(const Simulation_Context_type* const p_Sim_Context,
-                                     Results_type* const s_Ray_results,
-                                     const double* const State_vector,
-                                     const double* const Old_state, 
-                                     int N_theta_turning_points) {
-
-    double crossing_coords[4]{}, crossing_momenta[4]{};
-    double& R_throat = p_Sim_Context->p_Init_Conditions->Metric_params.R_throat;
-
-    if (interpolate_crossing(State_vector, Old_state, crossing_coords, crossing_momenta)) {
-
-        int Image_Order = compute_image_order(N_theta_turning_points, p_Sim_Context->p_Init_Conditions);
-
-        double r_crossing_squared = crossing_coords[x] * crossing_coords[x] + crossing_coords[y] * crossing_coords[y];
-
-        if (Wormhole == p_Sim_Context->p_Init_Conditions->Metric_params.e_Spacetime) {
-
-            // The wormhole metric uses the global coordinate ell = r^2 + r_throat^2
-            // Here I convert back to the r coordinate for the NT model evaluation
-
-            r_crossing_squared = r_crossing_squared - R_throat * R_throat;
-
-        }
-
-        double interpolated_state_vector[e_State_Number]{};
-        memcpy(interpolated_state_vector, State_vector, e_State_Number * sizeof(double));
-
-        interpolated_state_vector[e_r] = sqrt(r_crossing_squared);
-        interpolated_state_vector[e_theta] = M_PI_2;
-
-        double r_in = p_Sim_Context->p_Init_Conditions->NT_params.r_in;
-        double r_out = p_Sim_Context->p_Init_Conditions->NT_params.r_out;
-
-        if (p_Sim_Context->p_Init_Conditions->NT_params.evaluate_NT_disk  
-            && r_crossing_squared < (r_out * r_out) 
-            && r_crossing_squared > (r_in  * r_in)){
-
-            s_Ray_results->Redshift_NT[Image_Order] = p_Sim_Context->p_NT_model->Redshift(interpolated_state_vector, 
-                                                                                          p_Sim_Context->p_Init_Conditions->Observer_params.distance, 
-                                                                                          p_Sim_Context->p_Init_Conditions->Observer_params.inclination);
-
-            if (s_Ray_results->Redshift_NT[Image_Order] > std::numeric_limits<double>::min()) {
-
-                s_Ray_results->Flux_NT[Image_Order] = p_Sim_Context->p_NT_model->get_flux(interpolated_state_vector);
-
-            }
-
-        }
-
-        s_Ray_results->Source_Coords[e_r][Image_Order] = interpolated_state_vector[e_r];
-        s_Ray_results->Source_Coords[e_phi][Image_Order] = State_vector[e_phi];
-
-        s_Ray_results->Photon_Momentum[e_r][Image_Order] = crossing_momenta[e_r];
-        s_Ray_results->Photon_Momentum[e_theta][Image_Order] = crossing_momenta[e_theta];
-    }
-
-}
-
-void static Seperate_Image_into_orders(int const Max_theta_turning_points, 
-                                       int const N_theta_turning_points,
-                                       Initial_conditions_type* const s_Initial_Conditions, 
-                                       Results_type* const p_Ray_results,
-                                       double const Intensity[STOKES_PARAM_NUM]) {
-
-        int Image_Order = compute_image_order(Max_theta_turning_points - N_theta_turning_points, s_Initial_Conditions);
-
-        for (int stokes_idx = 0; stokes_idx <= STOKES_PARAM_NUM - 1; stokes_idx++) {
-
-            p_Ray_results->Intensity[Image_Order][stokes_idx] = Intensity[stokes_idx];
-
-            for (int order_scan = Image_Order + 1; order_scan <= compute_image_order(Max_theta_turning_points, s_Initial_Conditions); order_scan++) {
-
-                p_Ray_results->Intensity[Image_Order][stokes_idx] -= p_Ray_results->Intensity[order_scan][stokes_idx];
-
-            }
-
-        }
-
-}
-
-void static Propagate_Stokes_vector(Radiative_Transfer_Integrator Integrator,
-                                    double const emission_functions[2][STOKES_PARAM_NUM], 
-                                    double const absorbtion_functions[2][STOKES_PARAM_NUM],
-                                    double const faradey_functions[2][STOKES_PARAM_NUM], 
-                                    double const step, 
-                                    double Intensity[STOKES_PARAM_NUM]) {
-
-    switch (Integrator) {
-
-    case Analytic:
-
-        Analytic_Radiative_Transfer(emission_functions[Current], absorbtion_functions[Current], faradey_functions[Current], step / 2, Intensity);
-        Analytic_Radiative_Transfer(emission_functions[Next], absorbtion_functions[Next], faradey_functions[Next], step / 2, Intensity);
-
-        break;
-
-    case Implicit_Trapezoid:
-
-        Implicit_Trapezoid_Radiative_Transfer(emission_functions[Current], absorbtion_functions[Current], faradey_functions[Current], step / 2, Intensity);
-        Implicit_Trapezoid_Radiative_Transfer(emission_functions[Next], absorbtion_functions[Next], faradey_functions[Next], step / 2, Intensity);
-
-        break;
-
-    case RK4:
-
-        RK4_Radiative_Transfer(emission_functions, absorbtion_functions, faradey_functions, step, Intensity);
-
-        break;
-
-    default:
-
-        std::cout << "Integration method not supported for the radiative transfer equations!" << '\n';
-
-        break;
-
-    }
-
-}
-
 Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
                                              double inv_Tetrad[4][4],
-                                             const Simulation_Context_type* const p_Sim_Context, 
-                                             const double* const State_vector) {
+                                             const Simulation_Context_type* const p_Sim_Context,
+                                             const bool Overwride,
+                                             const double* const State_Vector_Global,
+                                             const double* const State_Vector_Local) {
+
+    memset(Tetrad, 0, 16 * sizeof(double));
+    memset(inv_Tetrad, 0, 16 * sizeof(double));
 
     /* The reference of this implementation is the second RAPTOR paper: https://arxiv.org/pdf/2007.03045.pdf 
        Expressions 10 - 11. Note that their definition of 9d is wrong... the "g" in the denominator should 
        be omega, as defined in 9c. */
 
-    /* --------------------- Get the three 4-vectors from which we will construct the tetrad --------------------- */
+    Metric_type s_Metric = p_Sim_Context->p_Spacetime->get_global_metric(State_Vector_Global);
 
-    double Disk_density{}, Hotspot_density{};
+    // ---------------- The velocity vector -> this is chosen to be the local emitter's velocity when we are inside the emission medium, 
+    // otherwise it is chosen to be the observer's velocity. I use the theta dependant profile for the observer velocity, because it tends to be well defined below ISCO.
+    double Plasma_velocity_contravariant[4]{};
+    double Plasma_velocity_covariant[4]{};
 
-    // ------------- The magnetic field of the disk
+    // ---------------- The tetrad requires a spacelike vector -> this is chosen to be the local magnetic field 4-vector when we are inside the emission medium
+    double Spacelike_vector_contravariant[4]{};
+    double Spacelike_vector_covariant[4]{};
 
-    Magnetic_fields_type Disk_Magnetic_Fields{};
-    double* Disk_Plasma_Velocity = p_Sim_Context->p_GOT_Model->get_plasma_velocity(State_vector, p_Sim_Context, p_Sim_Context->p_Init_Conditions->Disk_params.Velocity_profile_type);
+    const double Wave_Vector_covariant[4] = { State_Vector_Global[e_p_t], State_Vector_Global[e_p_r], State_Vector_Global[e_p_theta], State_Vector_Global[e_p_phi] };
 
-    if (NULL != Disk_Plasma_Velocity) {
+    // ---------------- We will need the state of all emission media
+    Emission_medium_state_type s_Disk_state{};
+    Emission_medium_state_type s_Hotspot_state{};
 
-        Disk_density = p_Sim_Context->p_GOT_Model->get_disk_density(State_vector);
-        double& Disk_Magnetization = p_Sim_Context->p_Init_Conditions->Disk_params.Magnetization;
+    // ---------------- Determine which part of the emission medium we are in -> this determines the local magnetic field. The hotspot and jet models are allowed to have their own 
+    // local magneic field, while outside them the field is considered due to the accretion disk.
 
-        p_Sim_Context->p_GOT_Model->get_magnetic_field(&Disk_Magnetic_Fields, State_vector, p_Sim_Context, Disk_Plasma_Velocity, Disk_density, Disk_Magnetization);
+    const bool In_hotspot = p_Sim_Context->p_Emission_Model->p_Hotspot_Model->is_inside_hotspot(State_Vector_Local,
+                                                                                                &s_Hotspot_state);
 
-    }
+    const bool In_disk = p_Sim_Context->p_Emission_Model->p_Disk_Model->is_inside_disk(State_Vector_Local,
+                                                                                       &s_Disk_state);
+    if (Overwride) {
 
-    // ------------- The magnetic field of the hotspot
+        double Local_north_vector[4] = { 0, 0, -1, 0 };
 
-    Magnetic_fields_type Hotspot_Magnetic_Fields{};
-    double* Hotspot_Plasma_Velocity = p_Sim_Context->p_GOT_Model->get_plasma_velocity(State_vector, p_Sim_Context, p_Sim_Context->p_Init_Conditions->Hotspot_params.Velocity_profile_type);
-
-    if (NULL != Disk_Plasma_Velocity) {
-
-        Hotspot_density = p_Sim_Context->p_GOT_Model->get_disk_density(State_vector);
-        double& Hotspot_Magnetization = p_Sim_Context->p_Init_Conditions->Disk_params.Magnetization;
-
-        p_Sim_Context->p_GOT_Model->get_magnetic_field(&Disk_Magnetic_Fields, State_vector, p_Sim_Context, Disk_Plasma_Velocity, Hotspot_density, Hotspot_Magnetization);
-
-    }
-
-    double* Obs_velocity_contravariant = p_Sim_Context->p_Observer->get_obs_velocity();
-
-    double Total_B_field_contravariant[4]{};
-
-    for (int index = 0; index <= 3; index++) {
-
-        Total_B_field_contravariant[index] = Disk_Magnetic_Fields.B_field_coord_frame[index] + Hotspot_Magnetic_Fields.B_field_coord_frame[index];
+        Manipulate_index(&s_Metric, Local_north_vector, Spacelike_vector_contravariant, Raise_index);
+        memcpy(Plasma_velocity_contravariant, p_Sim_Context->p_Observer->get_obs_velocity(), 4 * sizeof(double));
 
     }
+    else if (In_hotspot) {
 
-    double Wave_Vector_covariant[4] = { State_vector[e_p_t], State_vector[e_p_r], State_vector[e_p_theta], State_vector[e_p_phi] };
+        /* We are inside the hotspot - we assume the dominant magnetic field here is whatever the local field of the spot is -
+           a.e. inisde the hotspot, the disk magnetic field is "screened" by the spot. */
+
+        memcpy(Plasma_velocity_contravariant, p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_hotspot_velocity(State_Vector_Local), 4 * sizeof(double));
+
+        p_Sim_Context->p_Emission_Model->p_Hotspot_Model->get_magnetic_field(State_Vector_Local, &s_Metric, &s_Hotspot_state);
+        memcpy(Spacelike_vector_contravariant, s_Hotspot_state.Magnetic_fields.B_field_plasma_frame, 4 * sizeof(double));
+
+    }
+    else if (!In_hotspot and In_disk) {
+
+        /* We are outside the hotspot - we assume the dominant magnetic field here is due to the background accretion disk. */
+
+        memcpy(Plasma_velocity_contravariant, p_Sim_Context->p_Emission_Model->p_Disk_Model->get_disk_velocity(State_Vector_Local), 4 * sizeof(double));
+        memcpy(s_Disk_state.Plasma_Velocity, Plasma_velocity_contravariant, 4 * sizeof(double));
+
+        p_Sim_Context->p_Emission_Model->p_Disk_Model->get_magnetic_field(State_Vector_Local, &s_Metric, &s_Disk_state);
+        memcpy(Spacelike_vector_contravariant, s_Disk_state.Magnetic_fields.B_field_plasma_frame, 4 * sizeof(double));
+
+    }
+    else { return NOT_IN_EMISSION_MEDIUM; }
+
+    p_Sim_Context->p_Spacetime->Convert_local_to_global_coords(State_Vector_Global, Plasma_velocity_contravariant, Plasma_velocity_contravariant, e_Contravariant_vector);
+    p_Sim_Context->p_Spacetime->Convert_local_to_global_coords(State_Vector_Global, Spacelike_vector_contravariant, Spacelike_vector_contravariant, e_Contravariant_vector);
 
     /* --------------------- Evaluate the inner products (expressions 9a - 9d), and compute the contravariant Wave-Vector --------------------- */
 
-    double Wave_vec_dot_Plasma_vel{}, Plasma_vel_dot_B_field{}, B_field_norm_squared{}, Wave_vec_dot_B_field{};
+    double Wave_vec_dot_Plasma_vel{}, Plasma_vel_dot_Spacelike_vec{}, Spacelike_vec_norm_squared{}, Wave_vec_dot_Spacelike_vec{};
 
-    Metric_type s_Metric = p_Sim_Context->p_Spacetime->get_metric(State_vector);
+    for (int left_idx = 0; left_idx < 4; left_idx++) {
 
-    for (int left_idx = 0; left_idx <= 3; left_idx++) {
+        Wave_vec_dot_Plasma_vel    += Wave_Vector_covariant[left_idx] * Plasma_velocity_contravariant[left_idx];
+        Wave_vec_dot_Spacelike_vec += Wave_Vector_covariant[left_idx] * Spacelike_vector_contravariant[left_idx];
 
-        Wave_vec_dot_Plasma_vel += Wave_Vector_covariant[left_idx] * Obs_velocity_contravariant[left_idx];
-        Wave_vec_dot_B_field    += Wave_Vector_covariant[left_idx] * Total_B_field_contravariant[left_idx];
+        for (int right_idx = 0; right_idx < 4; right_idx++) {
 
-        for (int right_idx = 0; right_idx <= 3; right_idx++) {
-
-            Plasma_vel_dot_B_field += s_Metric.Metric[left_idx][right_idx] * Obs_velocity_contravariant[left_idx] * Total_B_field_contravariant[right_idx];
-            B_field_norm_squared   += s_Metric.Metric[left_idx][right_idx] * Total_B_field_contravariant[left_idx] * Total_B_field_contravariant[right_idx];
+            Plasma_vel_dot_Spacelike_vec += s_Metric.Metric[left_idx][right_idx] * Plasma_velocity_contravariant[left_idx] * Spacelike_vector_contravariant[right_idx];
+            Spacelike_vec_norm_squared   += s_Metric.Metric[left_idx][right_idx] * Spacelike_vector_contravariant[left_idx] * Spacelike_vector_contravariant[right_idx];
 
         }
         
     }
 
-    double metric_determinant = get_metric_det(s_Metric.Metric);
-    double sqrt_determinant = sqrt(-metric_determinant);
+    const double metric_determinant = get_metric_det(s_Metric.Metric);
+    const double sqrt_determinant = sqrt(-metric_determinant);
 
-    double C_coeff = -Wave_vec_dot_B_field / Wave_vec_dot_Plasma_vel - Plasma_vel_dot_B_field;
-    double N_coeff = sqrt(B_field_norm_squared + Plasma_vel_dot_B_field * Plasma_vel_dot_B_field - C_coeff * C_coeff);
+    const double C_coeff = -Wave_vec_dot_Spacelike_vec / Wave_vec_dot_Plasma_vel - Plasma_vel_dot_Spacelike_vec;
+    const double N_coeff = sqrt((Spacelike_vec_norm_squared + Plasma_vel_dot_Spacelike_vec * Plasma_vel_dot_Spacelike_vec - C_coeff * C_coeff));
 
     /* --- Perform checks on these coefficients, because for very low plasma densities they blow up --- */
 
-    if (isnan(N_coeff) || isinf(1.0 / N_coeff) || isnan(C_coeff) || isinf(1.0 / C_coeff)) {
-
-        return ERROR;
-
+    if (isnan(N_coeff) or isinf(1.0 / N_coeff) or isnan(C_coeff)) { 
+        
+        return ERROR; 
+    
     }
 
     /* --- Raise / Lower indicies on the three main 4-vectors - this is needed for computing the final tetrad vector --- */
 
-    double inv_Metric[4][4]{};
-    invert_metric(inv_Metric, s_Metric.Metric);
-
     double Wave_vector_contravariant[4]{};
-    double B_field_covariant[4]{};
-    double Plasma_velocity_covavriant[4]{};
-
-    for (int left_idx = 0; left_idx <= 3; left_idx++) {
-
-        for (int right_idx = 0; right_idx <= 3; right_idx++) {
-
-            Wave_vector_contravariant[left_idx]  +=      inv_Metric[left_idx][right_idx] * Wave_Vector_covariant[right_idx];
-            B_field_covariant[left_idx]          += s_Metric.Metric[left_idx][right_idx] * Total_B_field_contravariant[right_idx];
-            Plasma_velocity_covavriant[left_idx] += s_Metric.Metric[left_idx][right_idx] * Obs_velocity_contravariant[right_idx];
-        }
-
-    }
+    Manipulate_index(&s_Metric, Wave_Vector_covariant, Wave_vector_contravariant, Raise_index);
+    Manipulate_index(&s_Metric, Spacelike_vector_contravariant, Spacelike_vector_covariant, Lower_index);
+    Manipulate_index(&s_Metric, Plasma_velocity_contravariant, Plasma_velocity_covariant, Lower_index);
 
     /* --------------------- Compute the first two tetrad basis vectors --------------------- */
 
     // Wave_vec_dot_Plasma_vel is safe to divide by as it can never go to zero - Plasma_vel is never null.
 
-    for (int index = 0; index <= 3; index++) {
+    for (int index = 0; index < 4; index++) {
 
-        Tetrad[e_t][index]   = Obs_velocity_contravariant[index];
-        Tetrad[e_phi][index] = -Wave_vector_contravariant[index] / Wave_vec_dot_Plasma_vel - Obs_velocity_contravariant[index];
+        Tetrad[e_t][index]   = Plasma_velocity_contravariant[index];
+        Tetrad[e_phi][index] = -Wave_vector_contravariant[index] / Wave_vec_dot_Plasma_vel - Plasma_velocity_contravariant[index];
 
     }
 
@@ -294,13 +149,13 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
 
     double Levi_Cevita_tensor[4][4][4][4]{};
 
-    for (int i = 0; i <= 3; i++) {
+    for (int i = 0; i < 4; i++) {
 
-        for (int j = 0; j <= 3; j++) {
+        for (int j = 0; j < 4; j++) {
 
-            for (int k = 0; k <= 3; k++) {
+            for (int k = 0; k < 4; k++) {
 
-                for (int l = 0; l <= 3; l++) {
+                for (int l = 0; l < 4; l++) {
 
                     Levi_Cevita_tensor[i][j][k][l] = -((i - j) * (i - k) * (i - l) * (j - k) * (j - l) * (k - l) / 12.) / sqrt_determinant;
                                                    
@@ -311,20 +166,20 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
 
     /* --------------------- Compute the last two tetrad basis vectors --------------------- */
  
-    for (int index = 0; index <= 3; index++) {
+    for (int index = 0; index < 4; index++) {
 
-        Tetrad[e_theta][index] = (Total_B_field_contravariant[index] + Plasma_vel_dot_B_field * Obs_velocity_contravariant[index] - C_coeff * Tetrad[e_phi][index]) / N_coeff;
+        Tetrad[e_r][index] = (Spacelike_vector_contravariant[index] + Plasma_vel_dot_Spacelike_vec * Plasma_velocity_contravariant[index] - C_coeff * Tetrad[e_phi][index]) / N_coeff;
 
-        for (int i = 0; i <= 3; i++) {
+        for (int i = 0; i < 4; i++) {
 
-            for (int j = 0; j <= 3; j++) {
+            for (int j = 0; j < 4; j++) {
 
-                for (int k = 0; k <= 3; k++) {
+                for (int k = 0; k < 4; k++) {
 
-                    Tetrad[e_r][index] += -Levi_Cevita_tensor[index][i][j][k] *
-                                                     Plasma_velocity_covavriant[i] *
-                                                     Wave_Vector_covariant[j] *
-                                                     B_field_covariant[k] / Wave_vec_dot_Plasma_vel / N_coeff;
+                    Tetrad[e_theta][index] += Levi_Cevita_tensor[index][i][j][k] *
+                                              Plasma_velocity_covariant[i] *
+                                              Wave_Vector_covariant[j] *
+                                              Spacelike_vector_covariant[k] / Wave_vec_dot_Plasma_vel / N_coeff;
 
                 }
 
@@ -332,35 +187,31 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
 
         }
 
-    }
-
+    }    
 
     /* --------------------- Compute the inverse tetrad --------------------- */
 
-    double Minkowski_Metric[4][4] = { {-1., 0., 0., 0.},
-                                      { 0., 1., 0., 0.},
-                                      { 0., 0., 1., 0.},
-                                      { 0., 0., 0., 1.} };
+    for (int left_idx = 0; left_idx < 4; left_idx++) {
 
-    for (int left_idx = 0; left_idx <= 3; left_idx++) {
+        for (int right_idx = 0; right_idx < 4; right_idx++) {
 
-        for (int right_idx = 0; right_idx <= 3; right_idx++) {
+            for (int m = 0; m < 4; m++) {
 
-            for (int m = 0; m <= 3; m++) {
-
-                for (int g = 0; g <= 3; g++) {
+                for (int g = 0; g < 4; g++) {
 
                     inv_Tetrad[left_idx][right_idx] += Minkowski_Metric[left_idx][m] * s_Metric.Metric[right_idx][g] * Tetrad[m][g];
 
-                    if (isnan(inv_Tetrad[left_idx][right_idx]) || isinf(inv_Tetrad[left_idx][right_idx]) ||
-                        isnan(Tetrad[left_idx][right_idx])     || isinf(Tetrad[left_idx][right_idx])) {
-
-                        return ERROR;
-
-                    }
                         
                 }
             }
+
+            if (isnan(inv_Tetrad[left_idx][right_idx]) or isinf(inv_Tetrad[left_idx][right_idx]) or
+                isnan(Tetrad[left_idx][right_idx]) or isinf(Tetrad[left_idx][right_idx])) {
+
+                return ERROR;
+
+            }
+
         }
     }
 
@@ -368,397 +219,272 @@ Return_Values static Construct_Stokes_Tetrad(double Tetrad[4][4],
 
 }
 
-void static Parallel_Transport_Polarization_Vector(double State_Vector[], 
-                                                   Spacetime_Base_Class* const Spacetime, 
-                                                   std::complex<double> Polarization_Vector[]) {
+bool static Is_inside_emission_medium(const Simulation_Context_type* const p_Sim_Context, 
+                                      const double* const State_Vector_Local) {
 
-    Metric_type s_Metric        = Spacetime->get_metric(State_Vector);
-    Metric_type s_dr_Metric     = Spacetime->get_dr_metric(State_Vector);
-    Metric_type s_dtheta_Metric = Spacetime->get_dtheta_metric(State_Vector);
+    Emission_medium_state_type s_Hotspot_state{};
+    Emission_medium_state_type s_Disk_state{};
 
-    double inv_Metric[4][4]{};
-    invert_metric(inv_Metric, s_Metric.Metric);
-    
-    double Connection_Coefficients[4][4][4]{};
+    bool In_hotspot = p_Sim_Context->p_Emission_Model->p_Hotspot_Model->is_inside_hotspot(State_Vector_Local,
+                                                                                         &s_Hotspot_state);
+ 
 
-    get_connection_coefficients(s_Metric, s_dr_Metric, s_dtheta_Metric, Connection_Coefficients);
+    const bool In_disk = p_Sim_Context->p_Emission_Model->p_Disk_Model->is_inside_disk(State_Vector_Local,
+                                                                                       &s_Disk_state);
 
-    std::complex<double> Polarization_Vector_Derivative[4]{};
-
-  /* ========================== Construct the full CONTRVARIANT photon wave vector ========================== */
-
-    double p_t_contravariant     = inv_Metric[e_t][e_t] * State_Vector[e_p_t] + inv_Metric[e_t][e_phi] * State_Vector[e_p_phi];
-    double p_r_contravariant     = inv_Metric[e_r][e_r] * State_Vector[e_p_r];
-    double p_theta_contravariant = inv_Metric[e_theta][e_theta] * State_Vector[e_p_theta];
-    double p_phi_contravariant   = inv_Metric[e_phi][e_phi] * State_Vector[e_p_phi] + inv_Metric[e_phi][e_t] * State_Vector[e_p_t];
-
-    double photon_wave_vector[4] = {p_t_contravariant, p_r_contravariant, p_theta_contravariant, p_phi_contravariant};
-
-  /* ========================== Compute the derivative of the polarization vector from the parallel transport ========================== */
-
-    for (int derivative_index = 0; derivative_index <= STOKES_PARAM_NUM - 1; derivative_index++) {
-
-        for (int polarization_index = 0; polarization_index <= STOKES_PARAM_NUM - 1; polarization_index++) {
-
-            for (int wave_vector_index = 0; wave_vector_index <= STOKES_PARAM_NUM - 1; wave_vector_index++) {
-
-                Polarization_Vector_Derivative[derivative_index] = -Connection_Coefficients[derivative_index][wave_vector_index][polarization_index] * photon_wave_vector[wave_vector_index] * Polarization_Vector[polarization_index];
-
-            }
-
-        }
-
-    }
-
-    for (int index = 0; index <= 3; index++) {
-
-        Polarization_Vector[index] += Polarization_Vector_Derivative[index] * State_Vector[e_step];
-
-    }
+    return In_hotspot or In_disk;
 
 }
 
-void static Map_Polarization_Vector_to_Stokes(const double inv_Stokes_Tetrad[4][4],
-                                              std::complex<double> Coord_Basis_Pol_vec[STOKES_PARAM_NUM],
-                                              double Stokes_Vector[STOKES_PARAM_NUM]) {
+void static Evaluate_Equatorial_Disk(const Simulation_Context_type* const p_Sim_Context,
+                                     Results_type &Ray_results,
+                                     const double* const State_at_event_global,
+                                     const double* const State_at_event_local) {
 
-            std::complex<double> Stokes_Basis_Pol_vec[4]{};
+    double& r_in = p_Sim_Context->p_Init_Conditions->Disk_params.Novikov_Thorne_params.r_in;
+    double& r_out = p_Sim_Context->p_Init_Conditions->Disk_params.Novikov_Thorne_params.r_out;
 
-            for (int stokes_idx = 0; stokes_idx <= 3; stokes_idx++) {
+    if (State_at_event_local[e_r] < r_out and State_at_event_local[e_r] > r_in and !Ray_results.NT_Disk_found) {
 
-                Stokes_Basis_Pol_vec[stokes_idx] = (0.0, 0.0);
+        // Set a bunch of counters that keep track where on the photon trajectory the log from the Novikov-Thorne disk is supposed to start
+        // This variable gets used in the Emission_Integrator_class a bit down to init the spline of the geodesic
+        Ray_results.Ray_log_struct->Log_length = Ray_results.Ray_log_struct->Log_offset + 1;
 
-                for (int coord_idx = 0; coord_idx <= 3; coord_idx++) {
+        Ray_results.Redshift_NT = get_redshift(State_at_event_local, 
+                                               p_Sim_Context->p_NT_model->get_Disk_Velocity_Vector(State_at_event_local),
+                                               p_Sim_Context->p_Init_Conditions, 
+                                               p_Sim_Context->p_Observer);
 
-                    Stokes_Basis_Pol_vec[stokes_idx] += inv_Stokes_Tetrad[stokes_idx][coord_idx] * Coord_Basis_Pol_vec[coord_idx];
+        Ray_results.Flux_NT = p_Sim_Context->p_NT_model->get_Interpolated_Flux(State_at_event_local);
 
+        double* Polarization_vector_coord = p_Sim_Context->p_NT_model->Construct_coord_polarization_vector(State_at_event_local);
+        p_Sim_Context->p_Spacetime->Convert_local_to_global_coords(State_at_event_global, Polarization_vector_coord, Polarization_vector_coord, e_Contravariant_vector);
 
-                }
+        Emission_Integrator_class Radiative_transfer_integrator(p_Sim_Context, Ray_results);
+        Radiative_transfer_integrator.set_Polarization_Vector(Polarization_vector_coord);
 
-            }
+        /* = Parallel transport the polarization vector from the disk to the first point on the geodesic above (or below depending on the geodesic) the disk = */
+        double* Logged_State = &(Ray_results.Ray_log_struct->Ray_path_log_global[(Ray_results.Ray_log_struct->Log_offset - 1) * e_Full_state_size]);
+        Radiative_transfer_integrator.Propagate_Polarization_Vector(State_at_event_global[e_ray_affine_param], Logged_State[e_ray_affine_param], Contravariant);
 
-            double Polarized_Intensity_before = sqrt(Stokes_Vector[Q] * Stokes_Vector[Q] +
-                                                     Stokes_Vector[U] * Stokes_Vector[U] +
-                                                     Stokes_Vector[V] * Stokes_Vector[V]);
+        /* ========================================= Parallel transport the polarization vector back to the observer ========================================= */
 
-           
-            Stokes_Vector[Q] =  Polarized_Intensity_before * (Stokes_Basis_Pol_vec[1] * std::conj(Stokes_Basis_Pol_vec[1]) -
-                                                              Stokes_Basis_Pol_vec[2] * std::conj(Stokes_Basis_Pol_vec[2])).real();
+        /* NOTE: The loop starts at Log_offset - 1 = Log_length - 2, because this is the first point "before" the disk intersection,
+                 while Log_offset corresponds to the ray state "after" the disk intersection. */
+        for (size_t log_idx = Ray_results.Ray_log_struct->Log_offset - 1; log_idx > 0; log_idx--) {
 
-            Stokes_Vector[U] =  Polarized_Intensity_before * (Stokes_Basis_Pol_vec[1] * std::conj(Stokes_Basis_Pol_vec[2]) +
-                                                              Stokes_Basis_Pol_vec[2] * std::conj(Stokes_Basis_Pol_vec[1])).real();
+            double* Current_State = &(Ray_results.Ray_log_struct->Ray_path_log_global[log_idx * e_Full_state_size]);
+            double* Next_State = &(Ray_results.Ray_log_struct->Ray_path_log_global[(log_idx - 1) * e_Full_state_size]);
 
-            Stokes_Vector[V] = -Polarized_Intensity_before * (complex_i * (Stokes_Basis_Pol_vec[1] * std::conj(Stokes_Basis_Pol_vec[2]) -
-                                                                           Stokes_Basis_Pol_vec[2] * std::conj(Stokes_Basis_Pol_vec[1]))).real();
-            
-            /* The numerics seem to introduce a surprisingly large error in the norm of this vector, which results in a polarization fraction > 1.
-               Normalizing here the Polarization vector in the Stokes basis seems to resolve the issue. 
-
-               TODO: Check if this is really numerics or an analytical error! */
-
-            double Polarized_Intensity_after = sqrt(Stokes_Vector[Q] * Stokes_Vector[Q] +
-                                                    Stokes_Vector[U] * Stokes_Vector[U] +
-                                                    Stokes_Vector[V] * Stokes_Vector[V]);
-
-
-            if (!isinf(1.0 / Polarized_Intensity_after)) {
-
-                Stokes_Vector[Q] *= Polarized_Intensity_before / Polarized_Intensity_after;
-                Stokes_Vector[U] *= Polarized_Intensity_before / Polarized_Intensity_after;
-                Stokes_Vector[V] *= Polarized_Intensity_before / Polarized_Intensity_after;
-
-            }
-
-}
-
-void static Map_Stokes_to_Polarization_Vector(const double Stokes_Vector[STOKES_PARAM_NUM],
-                                              const double Stokes_Tetrad[4][4],
-                                              std::complex<double> Coord_Basis_Pol_vec[STOKES_PARAM_NUM]) {
-
-    for (int index = 0; index <= 3; index++) {
-
-        Coord_Basis_Pol_vec[index] = (0, 0);
-
-    }
-
-    std::complex<double> Stokes_Basis_Pol_vec[4];
-
-    double Polarized_Intensity = sqrt(Stokes_Vector[Q] * Stokes_Vector[Q] +
-                                      Stokes_Vector[U] * Stokes_Vector[U] +
-                                      Stokes_Vector[V] * Stokes_Vector[V]);
-
-    if (!isinf(1.0 / Polarized_Intensity) && fabs(Stokes_Vector[Q] / Polarized_Intensity) < 1) {
-
-        Stokes_Basis_Pol_vec[1] = sqrt((1 + Stokes_Vector[Q] / Polarized_Intensity) / 2);
-
-    }
-
-    Stokes_Basis_Pol_vec[2] = 1.0;
-
-    if (!isinf(1.0 / std::norm(Stokes_Basis_Pol_vec[1] * Polarized_Intensity))) {
-
-        Stokes_Basis_Pol_vec[2] = (Stokes_Vector[U] - complex_i * Stokes_Vector[V]) / (2.0 * Stokes_Basis_Pol_vec[1] * Polarized_Intensity);
-
-    }
-
-    for (int coord_idx = 0; coord_idx <= 3; coord_idx++) {
-
-        for (int stokes_idx = 0; stokes_idx <= 3; stokes_idx++) {
-
-            Coord_Basis_Pol_vec[coord_idx] += Stokes_Tetrad[stokes_idx][coord_idx] * Stokes_Basis_Pol_vec[stokes_idx];
+            Radiative_transfer_integrator.Propagate_Polarization_Vector(Current_State[e_ray_affine_param], Next_State[e_ray_affine_param], Contravariant);
 
         }
+
+        /* ============================================ Project the polarization vector on the observer's screen ============================================ */
+        std::complex<double> Polarization_vector_ZAMO[4]{};
+        Contravariant_coord_to_ZAMO(&p_Sim_Context->p_Init_Conditions->Init_metric, Radiative_transfer_integrator.get_current_Polarization_Vector(), Polarization_vector_ZAMO);
+
+        Ray_results.Projected_polarization_vector[e_x] = Polarization_vector_ZAMO[e_phi].real(); 
+        Ray_results.Projected_polarization_vector[e_y] = Polarization_vector_ZAMO[e_theta].real();
+
+        // This flag exists so we know not to try and evaluate the disk again for this geodesic
+        Ray_results.NT_Disk_found = true;
+
+        // Copy the photon state vector on the disk to the results struct
+        memcpy(Ray_results.Thin_Disk_State_Vector, State_at_event_global, e_Dynamic_state_size * sizeof(double));
 
     }
 
 }
 
 void static Propagate_forward_emission(const Simulation_Context_type* const p_Sim_Context, 
-                                       Results_type* const s_Ray_results, 
-                                       int* const N_theta_turning_points) {
+                                       Results_type &Ray_results,
+                                       int const N_theta_turning_points,
+                                       int const N_equatorial_crossings) {
 
-    int const Max_theta_turning_points = *N_theta_turning_points;
-    *N_theta_turning_points = 0;
+    int Current_theta_turning_points = N_theta_turning_points;
+    int Current_equatorial_crossings = N_equatorial_crossings;
 
-    double Stokes_Vector[STOKES_PARAM_NUM]{};
+    int Current_order = compute_image_order(N_theta_turning_points, N_equatorial_crossings, p_Sim_Context->p_Init_Conditions);
 
-    std::complex<double> Coord_Basis_Pol_vec[4] = { std::complex<double>(0,0),
-                                                    std::complex<double>(1,0), 
-                                                    std::complex<double>(0,0), 
-                                                    std::complex<double>(0,0) };
+    Emission_Integrator_class Radiative_transfer_integrator(p_Sim_Context, Ray_results);
 
-    double* Logged_ray_path[INTERPOLATION_NUM]{};
-    double mass_to_cm = p_Sim_Context->p_Init_Conditions->central_object_mass * M_SUN_SI * G_NEWTON_SI / C_LIGHT_SI / C_LIGHT_SI * METER_TO_CM;
-    double step{};
+    /* --------- References for the sake of readability --------- */
+    size_t& Log_offset = Ray_results.Ray_log_struct->Log_offset;
+    size_t& Log_length = Ray_results.Ray_log_struct->Log_length;
+    /* ---------------------------------------------------------- */
 
-    // TODO: Propagate this aswell
-    double Optical_Depth{};
-
-    for (int log_index = s_Ray_results->Ray_log_struct.Log_length; log_index > 0; log_index--) {
-
-        /* =============== Pick out the ray position / momenta from the Log, at the given log index =============== */
-
-        Logged_ray_path[Current] = &(s_Ray_results->Ray_log_struct.Ray_path_log[ log_index      * e_State_Number]);
-        Logged_ray_path[Next]    = &(s_Ray_results->Ray_log_struct.Ray_path_log[(log_index - 1) * e_State_Number]);
-
-        step = Logged_ray_path[Current][e_step] * mass_to_cm;
-
-        *N_theta_turning_points += Check_for_theta_turning_point(Logged_ray_path[Current], Logged_ray_path[Next]);
+    for (Log_offset = Log_length - 1; Log_offset > 0; Log_offset--) {
         
-        if (p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization) {
+        double* Current_State_Global = &Ray_results.Ray_log_struct->Ray_path_log_global[Log_offset * e_Full_state_size];
+        double* Current_State_Local = &Ray_results.Ray_log_struct->Ray_path_log_local.get()[Log_offset * e_Full_state_size];
 
-            /* ======================================== Parallel transport the polarization vector ======================== */
+        double* Next_State_Global = &Ray_results.Ray_log_struct->Ray_path_log_global[(Log_offset - 1) * e_Full_state_size];
+        Current_theta_turning_points -= Check_for_theta_turning_point(Current_State_Global, Next_State_Global); 
+        Current_equatorial_crossings -= Check_for_equatorial_crossing(Current_State_Global, Next_State_Global);
 
-            Parallel_Transport_Polarization_Vector(Logged_ray_path[Current], p_Sim_Context->p_Spacetime, Coord_Basis_Pol_vec);
+        Current_order = compute_image_order(Current_theta_turning_points, Current_equatorial_crossings, p_Sim_Context->p_Init_Conditions);
 
-            /* ============================================================================================================ */
-
-        }
-
-        /* =============== Boolian flag to check if we are inside a non-negligable part of the emission medium =============== */
-
-        bool Inside_disk = p_Sim_Context->p_GOT_Model->get_disk_density(Logged_ray_path[Current]) / p_Sim_Context->p_Init_Conditions->Disk_params.Electron_density_scale > 1e-3
-                        && p_Sim_Context->p_GOT_Model->get_disk_density(Logged_ray_path[Next]) / p_Sim_Context->p_Init_Conditions->Disk_params.Electron_density_scale > 1e-3;
-
-        bool Inside_hotspot = p_Sim_Context->p_GOT_Model->get_hotspot_density(Logged_ray_path[Current]) / p_Sim_Context->p_Init_Conditions->Hotspot_params.Electron_density_scale > 1e-3
-                           && p_Sim_Context->p_GOT_Model->get_hotspot_density(Logged_ray_path[Next]) / p_Sim_Context->p_Init_Conditions->Hotspot_params.Electron_density_scale > 1e-3;
-
-        if (Inside_disk || Inside_hotspot) {
+        if (Is_inside_emission_medium(p_Sim_Context, Current_State_Local)) {
 
             double Tetrad[4][4]{};
             double inv_Tetrad[4][4]{};
 
-            if (p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization) {
+            if (p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization and 
+                vector_norm(Radiative_transfer_integrator.get_current_Stokes_Vector(), e_Stokes_param_num) > Constants::thresholds::min_intensity) {
 
-                if (OK == Construct_Stokes_Tetrad(Tetrad, inv_Tetrad, p_Sim_Context, Logged_ray_path[Current])) {
+                switch (Construct_Stokes_Tetrad(Tetrad, inv_Tetrad, p_Sim_Context, false, Current_State_Global, Current_State_Local)) {
 
-                    Map_Polarization_Vector_to_Stokes(std::as_const(inv_Tetrad), Coord_Basis_Pol_vec, Stokes_Vector);
+                case ERROR:
+
+                    throw std::runtime_error("Could not construct the Stokes basis at the current ray point!\n");
+
+                default:
+
+                    Radiative_transfer_integrator.normalize_polarization_vector(Current_State_Global[e_ray_affine_param]);
+                    Radiative_transfer_integrator.Map_Polarization_Vector_to_Stokes(inv_Tetrad, false);
 
                 }
             }
 
-            /* ================================= Propagate the radiative transfer equations ================================= */
+            /* ====================================== Propagate the radiative transfer equations ====================================== */
 
-            double total_emission_functions[INTERPOLATION_NUM][STOKES_PARAM_NUM]{};
-            double total_faradey_functions[INTERPOLATION_NUM][STOKES_PARAM_NUM]{};
-            double total_absorbtion_functions[INTERPOLATION_NUM][STOKES_PARAM_NUM]{};
+            if (Current_order >= p_Sim_Context->p_Init_Conditions->Min_order and Current_order <= p_Sim_Context->p_Init_Conditions->Max_order) {
 
-            /* Loop trough each emission medium (Disk, Hotspot, Jet and so on) and sum their respective transfer functions */
-            for (int emission_medium = Disk; emission_medium <= Hotspot; emission_medium++){
-
-                if (emission_medium == Disk && !Inside_disk) {
-
-                    continue;
-
-                }
-
-                if (emission_medium == Hotspot && !Inside_hotspot) {
-
-                    continue;
-
-                }
-
-                double   emission_functions[STOKES_PARAM_NUM]{};
-                double    faradey_functions[STOKES_PARAM_NUM]{};
-                double absorbtion_functions[STOKES_PARAM_NUM]{};
-
-                p_Sim_Context->p_GOT_Model->get_radiative_transfer_functions(Logged_ray_path[Current], 
-                                                                             p_Sim_Context, 
-                                                                             emission_functions, 
-                                                                             faradey_functions, 
-                                                                             absorbtion_functions,
-                                                                             static_cast<Emission_medium_enums>(emission_medium));
-
-                add_4_vectors(emission_functions, total_emission_functions[Current], total_emission_functions[Current]);
-                add_4_vectors(faradey_functions, total_faradey_functions[Current], total_faradey_functions[Current]);
-                add_4_vectors(absorbtion_functions, total_absorbtion_functions[Current], total_absorbtion_functions[Current]);
-
-                p_Sim_Context->p_GOT_Model->get_radiative_transfer_functions(Logged_ray_path[Next], 
-                                                                             p_Sim_Context, 
-                                                                             emission_functions,    
-                                                                             faradey_functions,    
-                                                                             absorbtion_functions,
-                                                                             static_cast<Emission_medium_enums>(emission_medium));
-
-                add_4_vectors(emission_functions, total_emission_functions[Next], total_emission_functions[Next]);
-                add_4_vectors(faradey_functions, total_faradey_functions[Next], total_faradey_functions[Next]);
-                add_4_vectors(absorbtion_functions, total_absorbtion_functions[Next], total_absorbtion_functions[Next]);
+                Radiative_transfer_integrator.Propagate_Stokes_Vector(Current_State_Global[e_ray_affine_param], Next_State_Global[e_ray_affine_param]);
 
             }
-            /* ------------------------------------------------------------------------------------------------------------- */
 
-            Propagate_Stokes_vector(RK4, total_emission_functions, total_absorbtion_functions, total_faradey_functions, step, Stokes_Vector);
+            /* ======================================================================================================================== */
 
-            if (p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization){
+            if (p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization and
+                vector_norm(Radiative_transfer_integrator.get_current_Stokes_Vector(), e_Stokes_param_num) > Constants::thresholds::min_intensity) {
 
-                /* ============================ Convert the stokes vector into a polarization vector ===================== */
-
-                Map_Stokes_to_Polarization_Vector(std::as_const(Stokes_Vector), std::as_const(Tetrad), Coord_Basis_Pol_vec);
-
-                /* ======================================================================================================= */
+                Radiative_transfer_integrator.Map_Stokes_to_Polarization_Vector(Tetrad, false);
+                Radiative_transfer_integrator.normalize_polarization_vector(Current_State_Global[e_ray_affine_param]);
 
             }
 
         }
 
-        double Polarized_Intensity = sqrt(Stokes_Vector[Q] * Stokes_Vector[Q] +
-                                          Stokes_Vector[U] * Stokes_Vector[U] +
-                                          Stokes_Vector[V] * Stokes_Vector[V]);
+        /* ====================================== Parallel transport the polarization vector ====================================== */
 
-        double fractional_polarization = Polarized_Intensity / Stokes_Vector[I];
+        if (p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization and 
+            vector_norm(Radiative_transfer_integrator.get_current_Stokes_Vector(), e_Stokes_param_num) > Constants::thresholds::min_intensity) {
 
-        if (fractional_polarization > 1.001 && Stokes_Vector[I] > 1e-10) {
-
-            //exit(ERROR);
-
+            Radiative_transfer_integrator.Propagate_Polarization_Vector(Current_State_Global[e_ray_affine_param], Next_State_Global[e_ray_affine_param], Contravariant);
         }
 
-        log_ray_emission(Stokes_Vector, Optical_Depth, s_Ray_results, log_index);
+        /* ======================================================================================================================== */
 
-        Seperate_Image_into_orders(Max_theta_turning_points, 
-                                  *N_theta_turning_points, 
-                                   p_Sim_Context->p_Init_Conditions, 
-                                   s_Ray_results,
-                                   Stokes_Vector);
-         
     }
+
+    /* =============== The final mapping of the polarization vector to Stokes parameters at the observer ===================== */
+
+    if (p_Sim_Context->p_Init_Conditions->Observer_params.include_polarization and 
+        Radiative_transfer_integrator.get_current_Stokes_Vector()[I] > Constants::thresholds::min_intensity) {
+
+        double Observer_Tetrad[4][4]{};
+        double Observer_inv_Tetrad[4][4]{};
+
+        if (OK != Construct_Stokes_Tetrad(Observer_Tetrad, 
+                                          Observer_inv_Tetrad, 
+                                          p_Sim_Context, 
+                                          true, 
+                                          Ray_results.Ray_log_struct->Ray_path_log_global.get(),
+                                          Ray_results.Ray_log_struct->Ray_path_log_local.get())) {
+
+            throw std::runtime_error("Could not construct the Stokes basis at the observer! \n");
+
+        }
+
+        Radiative_transfer_integrator.Map_Polarization_Vector_to_Stokes(Observer_inv_Tetrad, false);
+
+    }
+
+    /* ====================================================================================================================== */
+
+    memcpy(Ray_results.Intensity, Radiative_transfer_integrator.get_current_Stokes_Vector(), 4 * sizeof(double));
 
 }
 
-void Propagate_ray(const Simulation_Context_type* const p_Sim_Context, Results_type* const p_Ray_results) {
+void Propagate_ray(const Simulation_Context_type* const p_Sim_Context, Results_type &Ray_results) {
 
-    /* ===============================================================================================
-    |                                                                                                |
-    |   @ Description:                                       |
-    |                                                                                                |
-    |   @ Inputs:                                                                                    |
-    |     *                     |
-    |                                                                                                |
-    |   @ Ouput: None                                                                                |
-    |                                                                                                |
-    ================================================================================================ */
-
-    // Initialize the State Vectors
-
-    double State_Vector[e_State_Number]{};
-    double Old_State_Vector[e_State_Number]{};
-
-    State_Vector[e_t]       = 0;
-    State_Vector[e_r]       = p_Sim_Context->p_Init_Conditions->Observer_params.distance;
-    State_Vector[e_theta]   = p_Sim_Context->p_Init_Conditions->Observer_params.inclination;
-    State_Vector[e_phi]     = p_Sim_Context->p_Init_Conditions->Observer_params.azimuth;
-    State_Vector[e_p_phi]   = p_Sim_Context->p_Init_Conditions->init_Three_Momentum[e_phi];
-    State_Vector[e_p_theta] = p_Sim_Context->p_Init_Conditions->init_Three_Momentum[e_theta];
-    State_Vector[e_p_r]     = p_Sim_Context->p_Init_Conditions->init_Three_Momentum[e_r];
-    State_Vector[e_p_t]     = p_Sim_Context->p_Init_Conditions->init_Three_Momentum[e_t];
-
-    // Set the Old State Vector to the Initial State Vector
-    memcpy(Old_State_Vector, State_Vector, e_State_Number * sizeof(double));
-
-    for (int Image_order = direct; Image_order <= ORDER_NUM - 1; Image_order += 1) {
-
-        p_Ray_results->Photon_Momentum[e_phi][Image_order] = State_Vector[e_p_phi];
-        p_Ray_results->Photon_Momentum[e_t][Image_order] = State_Vector[e_p_t];
-
-    }
-
-    p_Ray_results->Parameters = p_Sim_Context->p_Init_Conditions->Metric_params;
-
-    // Initialize counters for the Number Of Integration Steps and the Number Of Turning points of the Polar Coordinate
-    int integration_count{}, N_theta_turning_points{};
+    int N_theta_turning_points{}, N_equatorial_crossings{}, Current_order{};
 
     // Calculate the image coordinates from the initial conditions
-    get_image_coordinates(p_Sim_Context->p_Init_Conditions, p_Ray_results->Image_Coords);
+    get_image_coordinates(p_Sim_Context->p_Init_Conditions, Ray_results.Image_Coords);
 
-    Step_controller controller(p_Sim_Context->p_Init_Conditions->Integrator_params);
+    Geodesic_Integrator_class Geodesic_Integrator(p_Sim_Context, Ray_results);
 
-    p_Ray_results->Ray_log_struct.Log_offset = 0;
-    log_ray_path(State_Vector, p_Ray_results, controller, p_Sim_Context->p_Init_Conditions);
+    Ray_results.NT_Disk_found = false;
 
-    while (true) {
+    double State_at_event_global[e_Full_state_size]{};
+    double State_at_event_local[e_Full_state_size]{};
 
-        RK45(State_Vector, &controller, p_Sim_Context);
+    while (Integration_status_enums::e_Integration_ongoing == Geodesic_Integrator.e_Integration_status) {
 
-        /* ============= Evaluate logical flags for terminating the integration ============= */
+        Geodesic_Integrator.Propagate_ray();
 
-        if (controller.integration_complete || integration_count >= controller.Max_integration_count) {
+        if (Geodesic_Integrator.continue_integration) {
 
-            if (integration_count >= controller.Max_integration_count) {
+            /* ======================================== Evaluate the thin disk models ======================================== */
 
-                std::cout << "Max iterations reached!" << '\n';
+            if (e_Novikov_Thorne == p_Sim_Context->p_Init_Conditions->Disk_params.e_Disk_model and 
+                Current_order >= p_Sim_Context->p_Init_Conditions->Min_order and 
+                Current_order <= p_Sim_Context->p_Init_Conditions->Max_order and
+                Geodesic_Integrator.Locate_event(e_Equatorial_crossing, State_at_event_global, State_at_event_local)) {
+
+                Evaluate_Equatorial_Disk(p_Sim_Context, Ray_results, State_at_event_global, State_at_event_local);
 
             }
 
-            p_Ray_results->Ray_log_struct.Log_length = integration_count;
+            /* ============================================================================================================== */
 
-            /* =========== Integrate the radiative transfer equations forward along the ray =========== */
+            N_theta_turning_points += Check_for_theta_turning_point(Geodesic_Integrator.get_current_State_Vector_global(), Geodesic_Integrator.get_previous_State_Vector_global());
+            N_equatorial_crossings += Check_for_equatorial_crossing(Geodesic_Integrator.get_current_State_Vector_global(), Geodesic_Integrator.get_previous_State_Vector_global());
 
-            Propagate_forward_emission(p_Sim_Context, p_Ray_results, &N_theta_turning_points);
-
-            /* ======================================================================================== */
-
-            integration_count = 0;
-
-            break;
-
-        }
-
-        // If the error estimate, returned from RK45 < RK45_ACCURACY
-        if (controller.continue_integration) {
-
-            integration_count += 1;
-            p_Ray_results->Ray_log_struct.Log_offset = integration_count;
-
-            log_ray_path(State_Vector, p_Ray_results, controller, p_Sim_Context->p_Init_Conditions);
-
-            N_theta_turning_points += Check_for_theta_turning_point(State_Vector, Old_State_Vector);
-
-            Evaluate_Equatorial_Disk(p_Sim_Context, p_Ray_results, State_Vector, Old_State_Vector, N_theta_turning_points);
-
-            memcpy(Old_State_Vector, State_Vector, e_State_Number * sizeof(double));
+            Current_order = compute_image_order(N_theta_turning_points, N_equatorial_crossings, p_Sim_Context->p_Init_Conditions);
 
         }
 
     }
+
+    Ray_results.Ray_log_struct->Log_length = Ray_results.Ray_log_struct->Log_offset + 1;
+    Ray_results.Metric_parameters = p_Sim_Context->p_Init_Conditions->Metric_parameters;
+
+    if (Integration_status_enums::e_Scattered == Geodesic_Integrator.e_Integration_status) {
+
+        Geodesic_Integrator.Locate_event(Event_detection_enums::e_Celestial_Sphere_crossing,
+                                         Ray_results.Celestial_sphere_crossing_coords, 
+                                         State_at_event_local);
+
+    }
+    else if (Integration_status_enums::e_Hit_object == Geodesic_Integrator.e_Integration_status) {
+
+        Geodesic_Integrator.Locate_event(Event_detection_enums::e_Object_surface_crossing,
+                                         Ray_results.Celestial_sphere_crossing_coords, 
+                                         State_at_event_local);
+
+    }
+
+    Ray_results.e_Integration_status = Geodesic_Integrator.e_Integration_status;
+
+    memcpy(Ray_results.Final_State_Vector, Geodesic_Integrator.get_current_State_Vector_global(), e_Full_state_size * sizeof(double));
+
+    // This is here to ensure that the last integration step (which triggered the integrator to stop) 
+    // is not taken into account when propagating the emission
+    Ray_results.Ray_log_struct->Log_offset -= 1;
+
+    /* =========== Integrate the radiative transfer equations forward along the ray for the RIAF models =========== */
+
+    if (Disk_model_enums::e_Novikov_Thorne != p_Sim_Context->p_Init_Conditions->Disk_params.e_Disk_model) {
+
+        Propagate_forward_emission(p_Sim_Context, Ray_results, N_theta_turning_points, N_equatorial_crossings);
+
+    }
+
+    
+    /* ============================================================================================================ */
 
 }

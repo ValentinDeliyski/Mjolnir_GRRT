@@ -1,379 +1,443 @@
 #pragma once
 #define _USE_MATH_DEFINES
+
 #include "Structs.h"
+#include "General_math_functions.h"
+#include "General_GR_functions.h"
+
+#include <gsl/gsl_interp2d.h>
+#include <gsl/gsl_spline.h>
+#include <gsl/gsl_spline2d.h>
+
 #include <iostream>
-#include <cmath>
+#include <format>
 
 class Spacetime_Base_Class {
 
-        public:
+public:
 
-            virtual double* get_ISCO() {
+    Object_surface_type_enums e_Surface_type;
 
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
+    /* --------------------------------------------------- Metric and its derivatives --------------------------------------------------- */
 
-                return NULL;
+    virtual Metric_type get_local_metric(const double* const) const  { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_local_metric!"); };
 
-            };
+    virtual Metric_type get_dr_local_metric(const double* const) const  { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_dr_local_metric!"); };
 
-            virtual double* get_Photon_Sphere() {
+    virtual Metric_type get_dtheta_local_metric(const double* const) const  { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_dtheta_local_metric!"); };
 
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
+    virtual Metric_type get_global_metric(const double* const) const { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_global_metric!"); };
 
-                return NULL;
+    virtual Metric_type get_dr_global_metric(const double* const) const { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_dr_global_metric!"); };
 
-            };
+    virtual Metric_type get_dtheta_global_metric(const double* const) const { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_dtheta_global_metric!"); };
 
-            /* Metric and its derivatives */
+    virtual Metric_type get_d2r_local_metric(const double* const) const  { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_d2r_local_metric!"); };
 
-            virtual Metric_type get_metric(const double* const State_Vector) {
+    /* ------------------------------------------------------ Equations of motion ------------------------------------------------------ */
 
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
+    virtual void get_EOM(const double* const, double* const) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_EOM!"); };
 
-                return {};
+    /* ---------------------------------------------- Integration Termination Conditions ----------------------------------------------- */
 
-            };
+    virtual Integration_status_enums check_integration_status(const double* const) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in terminate_integration!"); };
 
-            virtual Metric_type get_dr_metric(const double* const State_Vector) {
+    virtual void Convert_global_to_local_coords(const double* const, const double* const, double*, Coord_conversion_enums) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in Convert_global_to_local_coords!"); };
 
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
+    virtual void Convert_local_to_global_coords(const double* const, const double* const, double*, Coord_conversion_enums) { throw std::runtime_error("Using Base Spacetime Class. Something Broke in Convert_global_to_local_coords!"); };
 
-                return {};
+    virtual double get_surface_point(const double) const { throw std::runtime_error("Using Base Spacetime Class. Something Broke in get_object_characteristic_size!"); };
 
-            };
-
-
-            virtual Metric_type get_dtheta_metric(const double* const State_Vector) {
-
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
-
-                return {};
-
-            };
-
-            virtual Metric_type get_d2r_metric(const double* const State_Vector) {
-
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
-
-                return {};
-
-            };
-
-            /* Initial conditions derived from images */
-
-            virtual int get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) {
-
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
-
-                return ERROR;
-
-            };
-
-            /* Equations of motion */
-
-            virtual int get_EOM(double inter_State_vector[], double Derivatives[]) {
-
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
-                
-                return ERROR;
-            
-            };
-
-            /* Integration Termination Conditions */
-
-            virtual bool terminate_integration(double State_vector[], double Derivatives[]) { 
-
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
-
-                return true; 
-            
-            };
-
-            virtual bool load_parameters(Metric_parameters_type Metric_Parameters) {
-            
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
-
-                return true;
-            
-            };
-
-            virtual void update_parameters(double Param_value, Metric_Parameter_Selector Parameter) {
-            
-                std::cout << "Using Base Spacetime Class - Something Broke!" << '\n';
-            
-            };
-
-    };
+};
 
 class Kerr_class : public Spacetime_Base_Class {
 
-        private:
+private:
 
-            Metric_type s_Metric{};
-            Metric_type s_dr_Metric{};
-            Metric_type s_dtheta_Metric{};
-            Metric_type s_d2r_Metric{};
-            
-            double Mass = 1.0;
-            double Spin_Param{};
+    double Mass;
+    double Spin_Param;
+    double Horizon_radius;
+    double Scattering_radius;
+    double Min_distance_to_singular_point;
 
-        public:
+public:
 
-            double* get_ISCO() override;
-            double* get_Photon_Sphere() override;
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
-            /* Metric and its derivatives */
+    Kerr_class(const Metric_parameters_type* const Metric_Parameters);
 
-            Metric_type get_metric(const double* const State_Vector) override;
-            Metric_type get_dr_metric(const double* const State_Vector) override;
-            Metric_type get_dtheta_metric(const double* const State_Vector) override;
-            Metric_type get_d2r_metric(const double* const State_Vector) override;
+    /* Metric and its derivatives */
 
-            /* Initial conditions derived from images */
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_d2r_local_metric(const double* const Local_State_Vector) const override;
 
-            int get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) override;
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
 
-            /* Equations of motion */
+    /* Equations of motion */
 
-            int get_EOM(double inter_State_vector[], double Derivatives[]) override;
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
 
-            /* Integration Termination Conditions */
+    /* Integration Termination Conditions */
 
-            bool terminate_integration(double State_vector[], double Derivatives[]) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
-            bool load_parameters(Metric_parameters_type Metric_Parameters);
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-            void update_parameters(double Param_value, Metric_Parameter_Selector Parameter);
+    void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-    };
+    double get_surface_point(const double) const override;
+
+};
+
+class Minkowski_class : public Spacetime_Base_Class {
+
+private:
+
+    double Scattering_radius;
+
+public:
+
+    Minkowski_class(const Metric_parameters_type* const p_Metric_Parameters);
+
+    /* Metric and its derivatives */
+
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_d2r_local_metric(const double* const Local_State_Vector) const override;
+
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
+
+    /* Equations of motion */
+
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
+
+    /* Integration Termination Conditions */
+
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
+
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
+
+};
 
 class Wormhole_class : public Spacetime_Base_Class {
 
-    private:
+private:
 
-        Metric_type s_Metric{};
-        Metric_type s_dr_Metric{};
-        Metric_type s_dtheta_Metric{};
-        Metric_type s_d2r_Metric{};
+    double Mass;
+    double R_Throat;
+    double Spin_Param;
+    double Redshift_Param;
 
-        double Mass = 1.0;
-        double R_Throat = this->Mass;
+    double Affine_param_at_throat_corssing;
+    bool Crossed_throat;
 
-        double Spin_Param{};
-        double Redshift_Param{};
-        bool Stop_at_Throat{};
+    bool Stop_at_Throat;
 
-    public:
+    double Scattering_radius;
+    double Min_distance_to_throat;
 
+public:
+    
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
-        double* get_ISCO();
-        double* get_Photon_Sphere();
+    Wormhole_class(const Metric_parameters_type* const p_Metric_Parameters);
 
-        /* Metric and its derivatives */
+    /* Metric and its derivatives */
 
-        Metric_type get_metric(const double* const State_Vector) override;
-        Metric_type get_dr_metric(const double* const State_Vector) override;
-        Metric_type get_dtheta_metric(const double* const State_Vector) override;
-        Metric_type get_d2r_metric(const double* const State_Vector) override;
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_d2r_local_metric(const double* const Local_State_Vector) const override;
 
-        /* Initial conditions derived from images */
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
 
-        int get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) override;
+    /* Equations of motion */
 
-        /* Equations of motion */
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
 
-        int get_EOM(double inter_State_vector[], double Derivatives[]) override;
+    /* Integration Termination Conditions */
 
-        /* Integration Termination Conditions */
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
-        bool terminate_integration(double State_vector[], double Derivatives[]) override;
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-        bool load_parameters(Metric_parameters_type Metric_Parameters);
+    void Convert_local_to_global_coords(const double* const State_Vector_Global, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-        void update_parameters(double Param_value, Metric_Parameter_Selector Parameter);
+    double get_surface_point(const double) const override;
 
-    };
+};
 
 class RBH_class : public Spacetime_Base_Class {
 
-    private:
+private:
 
-        Metric_type s_Metric{};
-        Metric_type s_dr_Metric{};
-        Metric_type s_dtheta_Metric{};
-        Metric_type s_d2r_Metric{};
+    double Mass;
+    double Parameter;
 
-        double Mass = 1.0;
-        double Parameter;
+    double Scattering_radius;
+    double Min_distance_to_singular_point;
+    double Horizon_radius;
 
-    public:
+public:
 
-        double* get_ISCO();
-        double* get_Photon_Sphere();
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
-        /* Metric and its derivatives */
+    RBH_class(const Metric_parameters_type* const p_Metric_Parameters);
 
-        Metric_type get_metric(const double* const State_Vector) override;
-        Metric_type get_dr_metric(const double* const State_Vector) override;
-        Metric_type get_dtheta_metric(const double* const State_Vector) override;
-        Metric_type get_d2r_metric(const double* const State_Vector) override;
+    /* Metric and its derivatives */
 
-        /* Initial conditions derived from images */
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_d2r_local_metric(const double* const Local_State_Vector) const override;
 
-        int get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) override;
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
 
-        /* Equations of motion */
+    /* Equations of motion */
 
-        int get_EOM(double inter_State_vector[], double Derivatives[]) override;
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
 
-        /* Integration Termination Conditions */
+    /* Integration Termination Conditions */
 
-        bool terminate_integration(double State_vector[], double Derivatives[]) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
-        bool load_parameters(Metric_parameters_type Metric_Parameters);
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-        void update_parameters(double Param_value, Metric_Parameter_Selector Parameter);
+    void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-    };
+    double get_surface_point(const double) const override;
+
+};
 
 class JNW_class : public Spacetime_Base_Class {
 
-    private:
+private:
 
-        Metric_type s_Metric{};
-        Metric_type s_dr_Metric{};
-        Metric_type s_dtheta_Metric{};
-        Metric_type s_d2r_Metric{};
+    double Mass;
+    double Gamma;
 
-        double Mass = 1.0;
-        double Gamma;
 
-    public:
+    bool Scattered_off_singulariy;
 
-        double* get_ISCO();
-        double* get_Photon_Sphere();
+    double Scattering_radius;
+    double Min_distance_to_singular_point;
+    double Horizon_radius;
 
-        /* Metric and its derivatives */
+public:
 
-        Metric_type get_metric(const double* const State_Vector) override;
-        Metric_type get_dr_metric(const double* const State_Vector) override;
-        Metric_type get_dtheta_metric(const double* const State_Vector) override;
-        Metric_type get_d2r_metric(const double* const State_Vector) override;
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
-        /* Initial conditions derived from images */
+    JNW_class(const Metric_parameters_type* const p_Metric_Parameters);
 
-        int get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) override;
+    /* Metric and its derivatives */
 
-        /* Equations of motion */
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_d2r_local_metric(const double* const Local_State_Vector) const override;
 
-        int get_EOM(double inter_State_vector[], double Derivatives[]) override;
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
 
-        /* Integration Termination Conditions */
+    /* Equations of motion */
 
-        bool terminate_integration(double State_vector[], double Derivatives[]) override;
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
 
-        bool load_parameters(Metric_parameters_type Metric_Parameters);
+    /* Integration Termination Conditions */
 
-        void update_parameters(double Param_value, Metric_Parameter_Selector Parameter);
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
-    };
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
+
+};
 
 class Gauss_Bonnet_class : public Spacetime_Base_Class {
 
-    private:
+private:
 
-        Metric_type s_Metric{};
-        Metric_type s_dr_Metric{};
-        Metric_type s_dtheta_Metric{};
-        Metric_type s_d2r_Metric{};
+    double Mass;
+    double Gamma;
 
-        double Mass = 1.0;
-        double Gamma;
+    double Scattering_radius;
+    double Min_distance_to_singular_point;
+    double Horizon_radius;
 
-    public:
+public:
 
-        double* get_ISCO() ;
-        double* get_Photon_Sphere() ;
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
-        /* Metric and its derivatives */
+    Gauss_Bonnet_class(const Metric_parameters_type* const p_Metric_Parameters);
 
-        Metric_type get_metric(const double* const State_Vector) override;
-        Metric_type get_dr_metric(const double* const State_Vector) override;
-        Metric_type get_dtheta_metric(const double* const State_Vector) override;
-        Metric_type get_d2r_metric(const double* const State_Vector) override;
+    /* Metric and its derivatives */
 
-        /* Initial conditions derived from images */
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_d2r_local_metric(const double* const Local_State_Vector) const override;
 
-        int get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) override;
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
 
-        /* Equations of motion */
+    /* Equations of motion */
 
-        int get_EOM(double inter_State_vector[], double Derivatives[]) override;
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
 
-        /* Integration Termination Conditions */
+    /* Integration Termination Conditions */
 
-        bool terminate_integration(double State_vector[], double Derivatives[]) override;
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
-        bool load_parameters(Metric_parameters_type Metric_Parameters);
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-        void update_parameters(double Param_value, Metric_Parameter_Selector Parameter);
+    void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-    };
+    double get_surface_point(const double) const override;
+
+};
 
 class Black_Hole_w_Dark_Matter_Halo_class : public Spacetime_Base_Class {
 
-    private:
+private:
 
-        Metric_type s_Metric{};
-        Metric_type s_dr_Metric{};
-        Metric_type s_dtheta_Metric{};
-        Metric_type s_d2r_Metric{};
+    double Mass;
+    double Compactness;
+    double Halo_Mass;
 
-        double Mass = 1.0;
-        double Compactness;
-        double Halo_Mass;
+    double Scattering_radius;
+    double Min_distance_to_singular_point;
 
-    public:
+public:
 
-        double* get_ISCO();
+    Object_surface_type_enums e_Surface_type = Object_surface_type_enums::e_Constant_r_surface;
 
-        /* Metric and its derivatives */
+    Black_Hole_w_Dark_Matter_Halo_class(const Metric_parameters_type* const p_Metric_Parameters);
 
-        Metric_type get_metric(const double* const State_Vector) override;
-        Metric_type get_dr_metric(const double* const State_Vector) override;
-        Metric_type get_dtheta_metric(const double* const State_Vector) override;
+    /* Metric and its derivatives */
 
-        /* Initial conditions derived from images */
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
 
-        int get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) override;
- 
-        /* Equations of motion */
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
 
-        int get_EOM(double inter_State_vector[], double Derivatives[]) override;
+    /* Equations of motion */
 
-        /* Integration Termination Conditions */
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
 
-        bool terminate_integration(double State_vector[], double Derivatives[]) override;
+    /* Integration Termination Conditions */
 
-        bool load_parameters(Metric_parameters_type Metric_Parameters);
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
 
-        void update_parameters(double Param_value, Metric_Parameter_Selector Parameter);
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
 
-    };
+    void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double) const override;
+
+};
+
+class Numerical_metric : public Spacetime_Base_Class {
+
+private:
+    
+    Numerical_metric_params_type Parameters;
+
+    double Scattering_radius;
+    double Min_distance_to_singular_point;
+
+    gsl_spline2d* Spline_instance_exp_2F_0;
+    gsl_spline2d* Spline_instance_exp_2F_1;
+    gsl_spline2d* Spline_instance_exp_2F_2;
+    gsl_spline2d* Spline_instance_W;
+
+    gsl_spline* Spline_instance_Stellar_Surface;
+
+    gsl_interp_accel* Radial_interp_accelerator;
+    gsl_interp_accel* Theta_interp_accelerator;
+    gsl_interp_accel* Surface_interp_accelerator;
+
+    /* ------------------------------ Functions that evaluate the cubic B-spline of the metric potentials ------------------------------ */
+
+    Numerical_metric_potentials_type evaluate_all_gsl_splines(Spline_arguments_type s_Spline_args, Derivative_selector_enums Derivative_selector) const;
+    Numerical_metric_potentials_type compute_metric_components_from_spline(Spline_arguments_type s_Splnie_args, Derivative_selector_enums Derivative_selector) const;
+
+    double compactify_radial_coordinate(const double r) const;
+    double decompactify_radial_coordinate(const double x) const;
+
+    bool Inside_stellar_surface(const double* const State_Vector) const;
+
+public:
+
+    Object_surface_type_enums e_Surface_type;
+
+    Numerical_metric(const Metric_parameters_type* const p_Metric_Parameters);
+    ~Numerical_metric();
+
+    /* --------------------------------------------- Metric and its derivatives --------------------------------------------- */
+
+    Metric_type get_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dr_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_dtheta_local_metric(const double* const Local_State_Vector) const override;
+    Metric_type get_d2r_local_metric(const double* const Local_State_Vector) const override;
+
+    Metric_type get_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dr_global_metric(const double* const Global_State_Vector) const override;
+    Metric_type get_dtheta_global_metric(const double* const Global_State_Vector) const override;
+
+    /* ------------------------------------------------------ Equations of motion ------------------------------------------------------ */
+
+    void get_EOM(const double* const State_vector, double* const Derivatives) override;
+
+    /* ---------------------------------------------- Integration Termination Conditions ----------------------------------------------- */
+
+    Integration_status_enums check_integration_status(const double* const State_vector) override;
+
+    void Convert_global_to_local_coords(const double* const State_Vector_Global, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    void Convert_local_to_global_coords(const double* const State_Vector_Local, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) override;
+
+    double get_surface_point(const double theta) const;
+
+};
 
 class Observer_class {
 
-    private:
+private:
 
-        Observer_parameters_type obs_params;
-        double obs_velocity[4];
+    Observer_parameters_type obs_params;
+    double obs_velocity[4];
+    double fiducial_obs_velocity[4];
 
-    public:
+public:
 
-        Observer_class(Simulation_Context_type* p_Sim_Context);
+    Observer_class(Simulation_Context_type* p_Sim_Context);
 
-        Observer_parameters_type get_parameters();
+    Observer_parameters_type get_parameters() const;
 
-        double* get_obs_velocity();
+    const double* const get_obs_velocity() const;
 
-    };
+    double* const get_fiducial_obs_velocity(Metric_type* p_Metric);
+
+};

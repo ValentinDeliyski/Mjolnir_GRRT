@@ -1,216 +1,255 @@
 #include "Spacetimes.h"
 
-double* RBH_class::get_ISCO() {
+RBH_class::RBH_class(const Metric_parameters_type* const p_Metric_Parameters){
 
-    static double r_ISCO[2]{};
+    if (isnan(p_Metric_Parameters->RBH_Parameter) or isinf(p_Metric_Parameters->RBH_Parameter) or p_Metric_Parameters->RBH_Parameter < 0) {
 
-    r_ISCO[Inner] = sqrt(36 * this->Mass * this->Mass - this->Parameter * this->Parameter);
-    r_ISCO[Outer] = r_ISCO[Inner];
+        throw std::runtime_error(std::format("Invalid value for the metric parameter: ", p_Metric_Parameters->RBH_Parameter));
 
-    return r_ISCO;
+    }
+
+    if (isnan(p_Metric_Parameters->Scattering_radius) or isinf(p_Metric_Parameters->Scattering_radius) or p_Metric_Parameters->Scattering_radius < 0) {
+
+        throw std::runtime_error(std::format("Invalid value for the scattering radius: ", p_Metric_Parameters->Scattering_radius));
+
+    }
+
+    if (isnan(p_Metric_Parameters->Min_distance_to_singular_point) or isinf(p_Metric_Parameters->Min_distance_to_singular_point) or p_Metric_Parameters->Min_distance_to_singular_point < 0) {
+
+        throw std::runtime_error(std::format("Invalid value for the distance to the singular point: ", p_Metric_Parameters->Min_distance_to_singular_point));
+
+    }
+
+    this->Mass = p_Metric_Parameters->Mass;
+
+    this->Horizon_radius = 0;
+
+    if (this->Parameter > 2 * this->Mass) {
+
+        this->Horizon_radius = sqrt(4 * this->Mass * this->Mass - this->Parameter * this->Parameter);
+
+    }
+
+    this->Parameter = p_Metric_Parameters->RBH_Parameter;
+    this->Scattering_radius = p_Metric_Parameters->Scattering_radius;
+    this->Min_distance_to_singular_point = p_Metric_Parameters->Min_distance_to_singular_point;
 
 }
 
-double* RBH_class::get_Photon_Sphere() {
+Metric_type RBH_class::get_local_metric(const double* const Local_State_Vector) const {
 
-    double M = this->Mass;
-
-    static double photon_orbit[2]{};
-
-    photon_orbit[Inner] = sqrt(9 * M * M - this->Parameter * this->Parameter);
-    photon_orbit[Outer] = photon_orbit[Inner];
-
-    return photon_orbit;
-
-}
-
-Metric_type RBH_class::get_metric(const double* const State_Vector) {
-
-    const double& r = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
+    const double& r = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
 
     double r2 = r * r;
     double sin_theta = sin(theta);
     double rho = sqrt(r2 + this->Parameter * this->Parameter);
 
-    memset(&this->s_Metric, 0, sizeof(this->s_Metric));
+    Metric_type s_Metric{};
 
-    this->s_Metric.Metric[0][0] = -(1 - 2 * this->Mass / rho);
-    this->s_Metric.Metric[0][3] = 0.0;
-    this->s_Metric.Metric[1][1] = -1.0 / this->s_Metric.Metric[0][0];
-    this->s_Metric.Metric[2][2] = rho * rho;
-    this->s_Metric.Metric[3][3] = this->s_Metric.Metric[2][2] * sin_theta * sin_theta;
+    /* --- Only the non-zero components are explicitly evaluated. --- */
 
-    this->s_Metric.Lapse_function = -this->s_Metric.Metric[0][0];
-    this->s_Metric.Shift_function = 0.0;
+    s_Metric.Metric[e_t][e_t]         = -(1 - 2 * this->Mass / rho);
+    s_Metric.Metric[e_r][e_r]         = -1.0 / s_Metric.Metric[e_t][e_t];
+    s_Metric.Metric[e_theta][e_theta] = rho * rho;
+    s_Metric.Metric[e_phi][e_phi]     = s_Metric.Metric[e_theta][e_theta] * sin_theta * sin_theta;
 
-    return this->s_Metric;
+    s_Metric.Lapse_function = sqrt(-s_Metric.Metric[e_t][e_t]);
+
+    return s_Metric;
 }
 
+Metric_type RBH_class::get_global_metric(const double* const Global_State_Vector) const {
 
-Metric_type RBH_class::get_dr_metric(const double* const State_Vector) {
+    return this->get_local_metric(Global_State_Vector);
 
-    Metric_type s_Metric = this->get_metric(State_Vector);
+}
 
-    const double& r = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
+Metric_type RBH_class::get_dr_local_metric(const double* const Local_State_Vector) const {
+
+    Metric_type s_Metric = this->get_local_metric(Local_State_Vector);
+
+    const double& r = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
 
     double r2 = r * r;
     double sin_theta = sin(theta);
-    double cos_theta = cos(theta);
+
     double rho = sqrt(r2 + this->Parameter * this->Parameter);
     double rho3 = rho * rho * rho;
 
-    memset(&this->s_dr_Metric, 0, sizeof(this->s_dr_Metric));
+    Metric_type s_dr_Metric{};
 
-    this->s_dr_Metric.Metric[0][0] = -2 * this->Mass * r / rho3;
-    this->s_dr_Metric.Metric[0][3] = 0.0;
-    this->s_dr_Metric.Metric[1][1] = 1.0 / (this->s_Metric.Metric[0][0] * this->s_Metric.Metric[0][0]) * this->s_dr_Metric.Metric[0][0];
-    this->s_dr_Metric.Metric[2][2] = 2 * r;
-    this->s_dr_Metric.Metric[3][3] = 2 * r * sin_theta * sin_theta;
+    /* --- Only the non-zero components are explicitly evaluated. --- */
 
-    this->s_dr_Metric.Lapse_function = -this->s_dr_Metric.Metric[0][0];
-    this->s_dr_Metric.Shift_function = 0.0;
+    s_dr_Metric.Metric[e_t][e_t]         = -2 * this->Mass * r / rho3;
+    s_dr_Metric.Metric[e_r][e_r]         = 1.0 / (s_Metric.Metric[e_t][e_t] * s_Metric.Metric[e_t][e_t]) * s_dr_Metric.Metric[e_t][e_t];
+    s_dr_Metric.Metric[e_theta][e_theta] = 2 * r;
+    s_dr_Metric.Metric[e_phi][e_phi]     = 2 * r * sin_theta * sin_theta;
 
-    return this->s_dr_Metric;
+    return s_dr_Metric;
 }
 
-Metric_type RBH_class::get_dtheta_metric(const double* const State_Vector) {
+Metric_type RBH_class::get_dr_global_metric(const double* const Global_State_Vector) const {
 
-    const double& r = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
+    return this->get_dr_local_metric(Global_State_Vector);
+
+}
+
+Metric_type RBH_class::get_dtheta_local_metric(const double* const Local_State_Vector) const {
+
+    const double& r = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
 
     double sin_theta = sin(theta);
     double cos_theta = cos(theta);
 
-    memset(&this->s_dtheta_Metric, 0, sizeof(this->s_dtheta_Metric));
+    Metric_type s_dtheta_Metric{};
 
-    this->s_dtheta_Metric.Metric[0][0] = 0.0;
-    this->s_dtheta_Metric.Metric[0][3] = 0.0;
-    this->s_dtheta_Metric.Metric[3][0] = this->s_dtheta_Metric.Metric[0][3];
-    this->s_dtheta_Metric.Metric[1][1] = 0.0;
-    this->s_dtheta_Metric.Metric[2][2] = 0.0;
-    this->s_dtheta_Metric.Metric[3][3] = 2 * r * r * sin_theta * cos_theta;
+    /* --- Only the non-zero components are explicitly evaluated. --- */
 
-    this->s_dtheta_Metric.Lapse_function = 0.0;
-    this->s_dtheta_Metric.Shift_function = 0.0;
+    s_dtheta_Metric.Metric[e_phi][e_phi] = 2 * r * r * sin_theta * cos_theta;
 
-    return this->s_dtheta_Metric;
+    return s_dtheta_Metric;
 }
 
-Metric_type RBH_class::get_d2r_metric(const double* const State_Vector) {
 
-    Metric_type s_Metric = this->get_metric(State_Vector);
-    Metric_type s_dr_Metric = this->get_dr_metric(State_Vector);
+Metric_type RBH_class::get_dtheta_global_metric(const double* const Global_State_Vector) const {
 
-    const double& r = State_Vector[e_r];
-    const double& theta = State_Vector[e_theta];
+    return this->get_dtheta_local_metric(Global_State_Vector);
+
+}
+
+Metric_type RBH_class::get_d2r_local_metric(const double* const Local_State_Vector) const {
+
+    Metric_type s_Metric = this->get_local_metric(Local_State_Vector);
+    Metric_type s_dr_Metric = this->get_dr_local_metric(Local_State_Vector);
+
+    const double& r = Local_State_Vector[e_r];
+    const double& theta = Local_State_Vector[e_theta];
 
     double r2 = r * r;
     double sin_theta = sin(theta);
-    double cos_theta = cos(theta);
+
     double rho = sqrt(r2 + this->Parameter * this->Parameter);
     double rho3 = rho * rho * rho;
     double rho5 = rho * rho * rho * rho * rho;
 
-    memset(&this->s_d2r_Metric, 0, sizeof(this->s_d2r_Metric));
+    Metric_type s_d2r_Metric{};
 
-    this->s_d2r_Metric.Metric[0][0] = -2 * this->Mass / rho3 + 6 * this->Mass * r2 / (rho5);
-    this->s_d2r_Metric.Metric[0][3] = 0.0;
-    this->s_d2r_Metric.Metric[1][1] = 1.0 / (this->s_Metric.Metric[0][0] * this->s_Metric.Metric[0][0]) * this->s_d2r_Metric.Metric[0][0] -
-        2.0 / (this->s_Metric.Metric[0][0] * this->s_Metric.Metric[0][0] * this->s_Metric.Metric[0][0]) * this->s_dr_Metric.Metric[0][0] * this->s_dr_Metric.Metric[0][0];
-    this->s_d2r_Metric.Metric[2][2] = 2.0;
-    this->s_d2r_Metric.Metric[3][3] = 2 * sin_theta * sin_theta;
+    /* --- Only the non-zero components are explicitly evaluated. --- */
 
-    this->s_d2r_Metric.Lapse_function = -this->s_d2r_Metric.Metric[0][0];
-    this->s_d2r_Metric.Shift_function = 0.0;
+    s_d2r_Metric.Metric[e_t][e_t]         = -2 * this->Mass / rho3 + 6 * this->Mass * r2 / (rho5);
+    s_d2r_Metric.Metric[e_r][e_r]         = 1.0 / (s_Metric.Metric[e_t][e_t] * s_Metric.Metric[e_t][e_t]) * s_d2r_Metric.Metric[e_t][e_t] - 
+                                            2.0 / (s_Metric.Metric[e_t][e_t] * s_Metric.Metric[e_t][e_t] * s_Metric.Metric[e_t][e_t]) * s_dr_Metric.Metric[e_t][e_t] * s_dr_Metric.Metric[e_t][e_t];
+    s_d2r_Metric.Metric[e_theta][e_theta] = 2.0;
+    s_d2r_Metric.Metric[e_phi][e_phi]     = 2 * sin_theta * sin_theta;
 
-    return this->s_d2r_Metric;
+    return s_d2r_Metric;
 }
 
-int RBH_class::get_initial_conditions_from_file(Initial_conditions_type* p_Initial_Conditions, double J_data[], double p_theta_data[], int photon) {
-
-    double& r_obs = p_Initial_Conditions->Observer_params.distance;
-    double& theta_obs = p_Initial_Conditions->Observer_params.inclination;
-
-    p_Initial_Conditions->init_Three_Momentum[e_phi] = -J_data[photon] * sin(theta_obs);
-    p_Initial_Conditions->init_Three_Momentum[e_theta] = p_theta_data[photon];
-
-    double& J = p_Initial_Conditions->init_Three_Momentum[e_phi];
-
-    double rho = sqrt(r_obs * r_obs + this->Parameter * this->Parameter);
-    double rad_potential = 1 - (1 - 2 * this->Mass / rho) * J * J / (rho * rho);
-
-    double (*metric)[4] = p_Initial_Conditions->init_metric;
-
-    p_Initial_Conditions->init_Three_Momentum[e_r] = sqrt(rad_potential) * metric[1][1];
-
-    return OK;
-}
-
-int RBH_class::get_EOM(double State_vector[], double Derivatives[]) {
+void RBH_class::get_EOM(const double* const State_vector, double* const Derivatives) {
 
     double r = State_vector[e_r];
     double rho = sqrt(r * r + this->Parameter * this->Parameter);
 
-    double& J = State_vector[e_p_phi];
+    const double& J = State_vector[e_p_phi];
 
     double sin1 = sin(State_vector[e_theta]);
     double sin2 = sin1 * sin1;
 
     double cos1 = cos(State_vector[e_theta]);
-    double cos2 = cos1 * cos1;
 
-    *(Derivatives + e_p_t    ) = - 1 / (1 - 2 * this->Mass / rho) * State_vector[e_p_t];
-    *(Derivatives + e_r      ) = (1 - 2 * this->Mass / rho) * State_vector[e_p_r];
-    *(Derivatives + e_theta  ) = 1.0 / (rho * rho) * State_vector[e_p_theta];
-    *(Derivatives + e_phi    ) = J / (rho * rho * sin2);
-    *(Derivatives + e_p_phi  ) = 0.0;
-    *(Derivatives + e_p_theta) = cos1 / (rho * rho * sin1 * sin2) * J * J;
+    Derivatives[e_p_t] = - 1 / (1 - 2 * this->Mass / rho) * State_vector[e_p_t];
+    Derivatives[e_r] = (1 - 2 * this->Mass / rho) * State_vector[e_p_r];
+    Derivatives[e_theta] = 1.0 / (rho * rho) * State_vector[e_p_theta];
+    Derivatives[e_phi] = J / (rho * rho * sin2);
+    Derivatives[e_p_phi] = 0.0;
+    Derivatives[e_p_theta] = cos1 / (rho * rho * sin1 * sin2) * J * J;
+    Derivatives[e_p_t] = 0.0;
 
     double r_term_1 = -this->Mass * r / (rho * rho * rho) * (1.0 / ((1 - 2 * this->Mass / rho) * (1 - 2 * this->Mass / rho)) + State_vector[e_p_r] * State_vector[e_p_r]);
     double r_term_2 = r / (rho * rho * rho * rho) * (State_vector[e_p_theta] * State_vector[e_p_theta] + J * J / sin2);
 
-    *(Derivatives + e_p_r) = r_term_1 + r_term_2;
-
-    return 0;
-}
-
-bool RBH_class::terminate_integration(double State_vector[], double Derivatives[]) {
-
-    bool scatter = State_vector[e_r] > 100 && Derivatives[e_r] < 0;
-
-    double r_horizon = sqrt(4 * this->Mass * this->Mass - this->Parameter * this->Parameter);
-
-    bool hit_horizon_RBH = State_vector[e_r] - r_horizon < 0.05;
-
-    return scatter || hit_horizon_RBH;
+    Derivatives[e_p_r] = r_term_1 + r_term_2;
 
 }
 
-bool RBH_class::load_parameters(Metric_parameters_type Metric_Parameters) {
+Integration_status_enums RBH_class::check_integration_status(const double* const State_vector) {
 
-    if (!isnan(Metric_Parameters.RBH_Parameter)) {
+    const bool scatter = State_vector[e_r] > this->Scattering_radius and State_vector[e_p_r] < 0;
+    const bool hit_horizon = State_vector[e_r] - this->Horizon_radius < this->Min_distance_to_singular_point;
 
-        this->Parameter = Metric_Parameters.RBH_Parameter;
+    if (scatter) { return Integration_status_enums::e_Scattered; }
 
-        return true;
+    if (hit_horizon) { return Integration_status_enums::e_Hit_object; }
+
+    return Integration_status_enums::e_Integration_ongoing;
+
+}
+
+void RBH_class::Convert_global_to_local_coords(const double* const, const double* const Global_Vec_to_Convert, double* Local_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) {
+
+    switch (Entry_to_convert) {
+
+    case e_Full_State_Vector:
+
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, e_Full_state_size * sizeof(double));
+        break;
+
+    case e_Contravariant_vector:
+
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Covariant_vector:
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Coordinates:
+        memcpy(Local_Vec_to_Convert, Global_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    default:
+
+        throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_global_to_local_coords()!");
 
     }
 
-    return false;
-
 }
 
-void RBH_class::update_parameters(double Param_value, Metric_Parameter_Selector Parameter) {
+void RBH_class::Convert_local_to_global_coords(const double* const, const double* const Local_Vec_to_Convert, double* Global_Vec_to_Convert, Coord_conversion_enums Entry_to_convert) {
 
+    switch (Entry_to_convert) {
 
-    if (RBH_Param != Parameter) {
+    case e_Full_State_Vector:
 
-        std::cout << "Wrong Parameter enum for sim mode 2! -> Can only be 'RBH_Param'! Defaulting to it..." << "\n";
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, e_Full_state_size * sizeof(double));
+        break;
+
+    case e_Contravariant_vector:
+
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Covariant_vector:
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    case e_Coordinates:
+        memcpy(Global_Vec_to_Convert, Local_Vec_to_Convert, 4 * sizeof(double));
+        break;
+
+    default:
+
+        throw std::runtime_error("Unsupported coordinate conversion type. Something Broke in Convert_local_to_global_coords()!");
 
     }
 
-    this->Parameter = Param_value;
+}
+
+double RBH_class::get_surface_point(const double) const {
+
+    return this->Horizon_radius;
 
 }

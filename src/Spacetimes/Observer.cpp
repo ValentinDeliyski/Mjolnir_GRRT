@@ -7,27 +7,42 @@ Observer_class::Observer_class(Simulation_Context_type* p_Sim_Context) {
 
     double obs_position[4] = {0, this->obs_params.distance, this->obs_params.inclination, this->obs_params.azimuth };
 
-    Metric_type s_init_Metric = p_Sim_Context->p_Spacetime->get_metric(obs_position);
-    p_Sim_Context->p_Init_Conditions->init_metric_Redshift_func = s_init_Metric.Lapse_function;
-    p_Sim_Context->p_Init_Conditions->init_metric_Shitft_func   = s_init_Metric.Shift_function;
+    Metric_type s_init_Metric = p_Sim_Context->p_Spacetime->get_global_metric(obs_position);
+    p_Sim_Context->p_Init_Conditions->Init_metric.Lapse_function = s_init_Metric.Lapse_function;
+    p_Sim_Context->p_Init_Conditions->Init_metric.Shift_function = s_init_Metric.Shift_function;
 
     /*
 
-    Obs_velocity is given in contravatiant components
+    The velocities are given in contravatiant components
 
     */
 
-    obs_velocity[0] = 1.0 / s_init_Metric.Lapse_function;
-    obs_velocity[1] = 0;
-    obs_velocity[2] = 0;
-    obs_velocity[3] = s_init_Metric.Shift_function / s_init_Metric.Lapse_function;
+    this->obs_velocity[e_t]     = 1.0 / s_init_Metric.Lapse_function;
+    this->obs_velocity[e_r]     = 0;
+    this->obs_velocity[e_theta] = 0;
+    this->obs_velocity[e_phi]   = s_init_Metric.Shift_function / s_init_Metric.Lapse_function;
+
+    this->fiducial_obs_velocity[e_t]     = obs_velocity[e_t];
+    this->fiducial_obs_velocity[e_r]     = obs_velocity[e_r];
+    this->fiducial_obs_velocity[e_theta] = obs_velocity[e_theta];
+    this->fiducial_obs_velocity[e_phi]   = obs_velocity[e_phi];
 
 }
 
-Observer_parameters_type Observer_class::get_parameters() { return this->obs_params; }
+Observer_parameters_type Observer_class::get_parameters() const { return this->obs_params; }
 
-double* Observer_class::get_obs_velocity() {
+const double* const Observer_class::get_obs_velocity() const {
 
     return this->obs_velocity;
 
+}
+
+double* const Observer_class::get_fiducial_obs_velocity(Metric_type* p_Metric){
+
+    this->fiducial_obs_velocity[e_t]     = 1.0 / p_Metric->Lapse_function;
+    this->fiducial_obs_velocity[e_r]     = 0;
+    this->fiducial_obs_velocity[e_theta] = 0;
+    this->fiducial_obs_velocity[e_phi]   = p_Metric->Shift_function / p_Metric->Lapse_function;
+
+    return this->fiducial_obs_velocity;
 }

@@ -349,4 +349,17 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 
-.rar
+*.rar
+*.vscode
+*.txt
+Sim_Results/
+
+Utilities/Reference_simulations/**
+Utilities/Wormhole_sim_paper
+Utilities/Figure_Scripts
+Utilities/Numerical_metric_runs
+
+*.csv
+*.XML
+/Utilities/Ehtim/Ehtim_Output_Data
+/Utilities/VIDA/VIDA_Output_Data

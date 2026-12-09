@@ -1,66 +1,58 @@
 ﻿#include "General_GR_functions.h"
 
-//! Inverts the covariant metric tensor.
-/*! Inverts the covariant metric tensor. The current implementation works only for axi-symmetric metrics 
- *  in coordinates in which the cross terms appears in the [0][3] and [3][0] elements 
- *
- *   \param [out] Inv_metric - Pointer to the 2D array that hold the inverse metric.
- *   \param [in] Metric - Pointer to the 2D array that holds the metric.
- *   \return Nothing.
- */
+void get_derivative_of_inverse_metric(const double inv_Metric[4][4], const double deriv_Metric[4][4], double deriv_inv_Metric[4][4]) {
+
+    memset(deriv_inv_Metric, 0, sizeof(double) * 16);
+
+    double temp_matrix[4][4]{};
+
+    matrix_matrix_multiply(deriv_Metric, inv_Metric, temp_matrix);
+    matrix_matrix_multiply(inv_Metric, temp_matrix, deriv_inv_Metric);
+
+    for (int left_idx = 0; left_idx < 4; left_idx++) {
+
+        for (int right_idx = 0; right_idx < 4; right_idx++) {
+
+            deriv_inv_Metric[left_idx][right_idx] *= -1;
+
+        }
+
+    }
+
+}
+
 void invert_metric(double Inv_metric[4][4], const double Metric[4][4]) {
 
-    double g2 = Metric[0][3] * Metric[0][3] - Metric[3][3] * Metric[0][0];
+    double g2 = Metric[e_t][e_phi] * Metric[e_t][e_phi] - Metric[e_phi][e_phi] * Metric[e_t][e_t];
 
-    Inv_metric[0][0] = -Metric[3][3] / g2;
-    Inv_metric[0][3] = Metric[0][3] / g2;
-    Inv_metric[3][0] = Inv_metric[0][3];
-    Inv_metric[1][1] = 1. / Metric[1][1];
-    Inv_metric[2][2] = 1. / Metric[2][2];
-    Inv_metric[3][3] = -Metric[0][0] / g2;
+    Inv_metric[e_t][e_t] = -Metric[e_phi][e_phi] / g2;
+    Inv_metric[e_t][e_phi] = Metric[e_t][e_phi] / g2;
+    Inv_metric[e_phi][e_t] = Inv_metric[e_t][e_phi];
+    Inv_metric[e_r][e_r] = 1. / Metric[e_r][e_r];
+    Inv_metric[e_theta][e_theta] = 1. / Metric[e_theta][e_theta];
+    Inv_metric[e_phi][e_phi] = -Metric[e_t][e_t] / g2;
 
 }
 
-//! Computes the determinant of the metric tensor.
-/*! Computes the determinant of the metric tensor. The current implementation works only for axi-symmetric metrics
- *  in coordinates in which the cross terms appears in the [0][3] and [3][0] elements
- *
- *   \param [in] Metric - Pointer to the 2D array that hold the metric.
- *   \return The determinant of the metric tensor.
- */
 double get_metric_det(const double Metric[4][4]) {
 
-    return Metric[0][0] * Metric[1][1] * Metric[2][2] * Metric[3][3] * (1 - Metric[0][3] * Metric[0][3] / (Metric[0][0] * Metric[3][3]));
+    return Metric[e_t][e_t] * Metric[e_r][e_r] * Metric[e_theta][e_theta] * Metric[e_phi][e_phi] * (1 - Metric[e_t][e_phi] * Metric[e_t][e_phi] / (Metric[e_t][e_t] * Metric[e_phi][e_phi]));
 
 }
 
-//! Computes the determinant of the induced equatorial metric tensor.
-/*! Computes the determinant of the induced equatorial metric tensor. The current implementation works only for axi-symmetric metrics
- *  in coordinates in which the cross terms appears in the [0][3] and [3][0] elements
- *
- *   \param [in] Metric - Pointer to the 2D array that hold the metric.
- *   \return The determinant of the induced equatorial metric tensor.
- */
-double get_eq_induced_metric_det(const double metric[4][4]) {
+double get_eq_induced_metric_det(const double Metric[4][4]) {
 
-    return metric[0][0] * metric[1][1] * metric[3][3] * (1 - metric[0][3] * metric[0][3] / (metric[0][0] * metric[3][3]));
+    return Metric[e_t][e_t] * Metric[e_r][e_r] * Metric[e_phi][e_phi] * (1 - Metric[e_t][e_phi] * Metric[e_t][e_phi] / (Metric[e_t][e_t] * Metric[e_phi][e_phi]));
 
 }
 
-//! Computes the norm of a 4-vector.
-/*! Computes the norm of a 4-vector "Vector" with respect to the metric "Metric".
- *
- *   \param [in] Vector - Pointer to the vector.
- *   \param [in] Metric - Pointer to the 2D array that holds the metric.
- *   \param [in] Vector_type - Enum that determines the tensor type of the vector "Vector" (covariant or contravariant)
- *   \return The norm of the 4-vector.
- */
-double get_4vec_norm(const double* const Vector, const double Metric[4][4], Tensor_type_enums Vector_type) {
+double get_4vec_dot_product(const double* const Vector_1, const double* const Vector_2, const double Metric[4][4], Tensor_type_enums Vector_type) {
 
-    double inv_metric[4][4]{}, vec_norm{};
+    double inv_metric[4][4]{};
+    double dot_procut{};
 
-    switch (Vector_type)
-    {
+    switch (Vector_type) {
+
     case Covariant:
 
         invert_metric(inv_metric, Metric);
@@ -69,7 +61,7 @@ double get_4vec_norm(const double* const Vector, const double Metric[4][4], Tens
 
             for (int right_idx = 0; right_idx <= 3; right_idx++) {
 
-                vec_norm += inv_metric[left_idx][right_idx] * Vector[left_idx] * Vector[right_idx];
+                dot_procut += inv_metric[left_idx][right_idx] * Vector_1[left_idx] * Vector_2[right_idx];
 
             }
 
@@ -83,7 +75,7 @@ double get_4vec_norm(const double* const Vector, const double Metric[4][4], Tens
 
             for (int right_idx = 0; right_idx <= 3; right_idx++) {
 
-                vec_norm += Metric[left_idx][right_idx] * Vector[left_idx] * Vector[right_idx];
+                dot_procut += Metric[left_idx][right_idx] * Vector_1[left_idx] * Vector_2[right_idx];
 
             }
 
@@ -93,51 +85,164 @@ double get_4vec_norm(const double* const Vector, const double Metric[4][4], Tens
 
     default:
 
-        std::cout << "Unsupported Tensor type - something broke in the get_4vec_norm function!" << "\n";
+        throw std::runtime_error("Unsupported Tensor type - something broke in the get_4vec_dot_product function!");
 
-        exit(ERROR);
-
-        break;
     }
 
-    return vec_norm;
+    return dot_procut;
 
 }
 
-//! Converts a contravariant vector from the coordinate basis to the ZAMO basis.
-/*! Converts a contravariant vector from the coordinate basis to the ZAMO basis.
- *
- *   \param [in] Metric - Pointer to the 2D array that holds the metric.
- *   \param [in] Contravariant_Vector - Pointer to the contravariant vector.
- *   \param [out] ZAMO_Vector - Pointer to the ZAMO vector.
- *   \return Nothing.
- */
-void Contravariant_coord_to_ZAMO(const double Metric[4][4], const double* const Contravariant_Vector, double* const ZAMO_Vector) {
+double get_real_4vec_norm(const double* const Vector, const double Metric[4][4], Tensor_type_enums Vector_type) {
 
-    // TODO: Make this more obvious
+    double inv_metric[4][4]{};
+    double vec_norm_squrated{};
 
-    double alpha = sqrt(-Metric[0][0] + Metric[0][3] * Metric[0][3] / Metric[3][3]);
-    double beta = Metric[0][3] / Metric[3][3];
+    switch (Vector_type) {
 
-    double p_t = Metric[0][0] * Contravariant_Vector[0] + Metric[0][3] * Contravariant_Vector[3];
-    double p_phi = Metric[3][3] * Contravariant_Vector[3] + Metric[0][3] * Contravariant_Vector[0];
+    case Covariant:
 
-    ZAMO_Vector[0] = -(1 / alpha * p_t - beta / alpha * p_phi);
-    ZAMO_Vector[1] = sqrt(Metric[1][1]) * Contravariant_Vector[1];
-    ZAMO_Vector[2] = sqrt(Metric[2][2]) * Contravariant_Vector[2];
-    ZAMO_Vector[3] = 1 / sqrt(Metric[3][3]) * p_phi;
+        invert_metric(inv_metric, Metric);
+
+        for (int left_idx = 0; left_idx <= 3; left_idx++) {
+
+            for (int right_idx = 0; right_idx <= 3; right_idx++) {
+
+                vec_norm_squrated += inv_metric[left_idx][right_idx] * Vector[left_idx] * Vector[right_idx];
+
+            }
+
+        }
+
+        break;
+
+    case Contravariant:
+
+        for (int left_idx = 0; left_idx <= 3; left_idx++) {
+
+            for (int right_idx = 0; right_idx <= 3; right_idx++) {
+
+                vec_norm_squrated += Metric[left_idx][right_idx] * Vector[left_idx] * Vector[right_idx];
+
+            }
+
+        }
+
+        break;
+
+    default:
+
+        throw std::runtime_error("Unsupported Tensor type - something broke in the get_real_4vec_norm function!");
+
+    }
+
+    return std::sqrt(vec_norm_squrated);
 
 }
 
-//! Computes the initial 4-momentum of a ray, basaed on its direction angles at the observer.
-/*! Computes the initial 4-momentum of a ray, basaed on its direction angles at the observer, and stores it in the Initial Conditions struct.
- *
- *   \param [out] p_Initial_Conditions - Pointer to the Initial Conditions struct.
- *   \param [in] V_angle_cam - Vertical direction angle.
- *   \param [in] H_angle_cam - Horizontal direction angle.
- *   \return Nothing.
- */
-void get_intitial_conditions_from_angles(Initial_conditions_type* p_Initial_Conditions, double V_angle_cam, double H_angle_cam) {
+double get_complex_4vec_norm(const std::complex<double>* const Vector, const double Metric[4][4], Tensor_type_enums Vector_type) {
+
+    double inv_metric[4][4]{};
+    std::complex<double> vec_norm_squrated{};
+
+    switch (Vector_type)
+    {
+    case Covariant:
+
+        invert_metric(inv_metric, Metric);
+
+        for (int left_idx = 0; left_idx <= 3; left_idx++) {
+
+            for (int right_idx = 0; right_idx <= 3; right_idx++) {
+
+                vec_norm_squrated += inv_metric[left_idx][right_idx] * Vector[left_idx] * std::conj(Vector[right_idx]);
+
+            }
+
+        }
+
+        break;
+
+    case Contravariant:
+
+        for (int left_idx = 0; left_idx <= 3; left_idx++) {
+
+            for (int right_idx = 0; right_idx <= 3; right_idx++) {
+
+                vec_norm_squrated += Metric[left_idx][right_idx] * Vector[left_idx] * std::conj(Vector[right_idx]);
+
+            }
+
+        }
+
+        break;
+
+    default:
+
+        throw std::runtime_error("Unsupported Tensor type - something broke in the get_complex_4vec_norm function!");
+
+    }
+
+    return std::sqrt(std::abs(vec_norm_squrated));
+
+}
+
+void Manipulate_index(const Metric_type* const p_Metric, const double* const Vector, double* const Result, Index_manipulation_enums Index_operation) {
+
+    memset(Result, 0, 4 * sizeof(double));
+
+    double inv_metric[4][4]{};
+    invert_metric(inv_metric, p_Metric->Metric);
+
+    switch (Index_operation) {
+
+    case Lower_index:
+
+        mat_vec_multiply_4D(p_Metric->Metric, Vector, Result);
+        break;
+
+    case Raise_index:
+        
+        mat_vec_multiply_4D(inv_metric, Vector, Result);
+        break;
+
+    default:
+
+        throw std::runtime_error("Unsupported index operation! Something broke in the Manipulate_index() function!");
+
+    }
+
+}
+
+void Normalize_complex_vector(std::complex<double>* const Vector, const double Metric[4][4], Tensor_type_enums Vector_type) {
+
+    double Vector_norm = get_complex_4vec_norm(Vector, Metric, Vector_type);
+
+    if (isinf(1.0 / Vector_norm) or isnan(1.0 / Vector_norm)) { return; }
+
+    for (int idx = 0; idx < 4; idx++) {
+
+        Vector[idx] *= 1.0 / Vector_norm;
+
+    }
+
+}
+
+void Normalize_real_vector(double* const Vector, const double Metric[4][4], Tensor_type_enums Vector_type) {
+
+    double Vector_norm = get_real_4vec_norm(Vector, Metric, Vector_type);
+
+    if (isinf(1.0 / Vector_norm) or isnan(1.0 / Vector_norm)) { std::cout << "Invalid vector norm! \n"; exit(ERROR); }
+
+    for (int idx = 0; idx < 4; idx++) {
+
+        Vector[idx] *= 1.0 / Vector_norm;
+
+    }
+
+}
+
+void get_intitial_conditions_from_angles(std::shared_ptr<Initial_conditions_type> p_Initial_Conditions, double V_angle_cam, double H_angle_cam) {
 
     /*
     
@@ -159,144 +264,120 @@ void get_intitial_conditions_from_angles(Initial_conditions_type* p_Initial_Cond
 
     double g2, gamma, ksi, L_z, E;
 
-    double(*metric)[4] = p_Initial_Conditions->init_metric;
+    double(*metric)[4] = p_Initial_Conditions->Init_metric.Metric;
 
-    g2 = pow(metric[0][3], 2) - metric[0][0] * metric[3][3];
-    ksi = sqrt(metric[3][3] / g2);
-    gamma = -metric[0][3] / metric[3][3] * ksi;
+    g2 = pow(metric[e_t][e_phi], 2) - metric[e_t][e_t] * metric[e_phi][e_phi];
+    ksi = sqrt(metric[e_phi][e_phi] / g2);
+    gamma = -metric[e_t][e_phi] / metric[e_phi][e_phi] * ksi;
 
-    L_z = sqrt(metric[3][3]) * sin(H_angle + 2 * M_PI) * cos(V_angle);
+    L_z = sqrt(metric[3][3]) * sin(H_angle + 2 * std::numbers::pi) * cos(V_angle);
     E = (1 + gamma * L_z) / ksi;
 
-    p_Initial_Conditions->init_Three_Momentum[e_t]     = -1;
-    p_Initial_Conditions->init_Three_Momentum[e_phi]   = L_z / E;
-    p_Initial_Conditions->init_Three_Momentum[e_theta] = sqrt(metric[2][2]) * sin(V_angle) / E;
-    p_Initial_Conditions->init_Three_Momentum[e_r]     = sqrt(metric[1][1]) * cos(H_angle + 2 * M_PI) * cos(V_angle) / E;
+    p_Initial_Conditions->Init_Momentum[e_t]     = -1;
+    p_Initial_Conditions->Init_Momentum[e_phi]   = L_z / E;
+    p_Initial_Conditions->Init_Momentum[e_theta] = sqrt(metric[e_theta][e_theta]) * sin(V_angle) / E;
+    p_Initial_Conditions->Init_Momentum[e_r]     = sqrt(metric[e_r][e_r]) * cos(H_angle + 2 * M_PI) * cos(V_angle) / E;
 
 }
 
-//! Computes the coordinates of the image on the observation plane.
-/*! Computes the coordinates of the image on the observation plane, and stores them in the Initial Conditions struct.
- *
- *   \param [in] p_Initial_Conditions - Pointer to the Initial Conditions struct.
- *   \param [out] Image_coords - Pointer to the array that hold the image coordinates on the observation plane.
- *   \return Nothing.
- */
-void get_image_coordinates(Initial_conditions_type* p_Initial_Conditions, double* const Image_coords) {
+void get_image_coordinates(std::shared_ptr<Initial_conditions_type> p_Initial_Conditions, double* const Image_coords) {
 
-    double(*metric)[4] = p_Initial_Conditions->init_metric;
+    double(*metric)[4] = p_Initial_Conditions->Init_metric.Metric;
 
-    double g2    = pow(metric[0][3], 2) - metric[0][0] * metric[3][3];
-    double ksi   = sqrt(metric[3][3] / g2);
-    double gamma = -metric[0][3] / metric[3][3] * ksi;
+    double g2 = pow(metric[e_t][e_phi], 2) - metric[e_t][e_t] * metric[e_phi][e_phi];
+    double ksi = sqrt(metric[e_phi][e_phi] / g2);
+    double gamma = -metric[e_t][e_phi] / metric[e_phi][e_phi] * ksi;
 
     double& r_0  = p_Initial_Conditions->Observer_params.distance;
-    double& J    = p_Initial_Conditions->init_Three_Momentum[e_phi];
-    double& p_th = p_Initial_Conditions->init_Three_Momentum[e_theta];
+    double& J    = p_Initial_Conditions->Init_Momentum[e_phi];
+    double& p_th = p_Initial_Conditions->Init_Momentum[e_theta];
 
-    Image_coords[x] = -r_0 *  J   / (ksi - gamma * J) / sqrt(metric[3][3]);
-    Image_coords[y] =  r_0 * p_th / (ksi - gamma * J) / sqrt(metric[2][2]);
+    Image_coords[e_x] = -r_0 *  J   / (ksi - gamma * J) / sqrt(metric[3][3]);
+    Image_coords[e_y] =  r_0 * p_th / (ksi - gamma * J) / sqrt(metric[2][2]);
 
 }
 
-//! Computes the redshift of a ray.
-/*! Computes redshift for for a ray, emitted by a source with 4-velocity "U_source", at a point specified by "State_Vector", 
- *  for an observer, specified by the "Observer" class instance. 
- *
- *   \param [in] State_Vector - Pointer to the ray state vector, containing covarian momentum components.
- *   \param [in] U_source - Pointer to the contravariant 4-velocity of the emmiting element.
- *   \param [in] Observer - Pointer to the obsever class instance
- *   \return The redshift of the ray, as measured by the observer.
- */
-double get_redshift(const double* const State_Vector, const double* const U_source, Observer_class* const Observer) {
+double get_redshift(const double* const State_Vector, 
+                    const double* const U_source, 
+                    const std::shared_ptr<Initial_conditions_type> p_Init_Conditions,
+                    const std::shared_ptr<Observer_class> p_Observer) {
 
     // Offsetting the State_Vector pointer in this function call, so dot_product indexes the ray momentum, and not the position
-    return dot_product(Observer->get_obs_velocity(), State_Vector + e_p_t, 4) / dot_product(U_source, State_Vector + e_p_t, 4);
+    return dot_product(p_Observer->get_obs_velocity(), p_Init_Conditions->Init_Momentum, 4) / dot_product(U_source, State_Vector + e_p_t, 4);
 
 }
 
-//! Computes a Lorentz boost matrix.
-/*! Computes a Lorentz boost matrix, given a contravariant 4-velocity (in an observers basis) U_cource, then stores it in Boost_matrix.
- *
- *   \param [out] Boost_matrix - Pointer to 2D array that holds the Lorentz matrix.
- *   \param [in] U_source - Pointer to the contravariant 4-velocity of the emmiting element.
- *   \return Nothing.
- */
-void get_Lorentz_boost_matrix(double Boost_matrix[4][4], const double* const U_source) {
+void get_Lorentz_boost_matrix(double Boost_matrix[4][4], const double* const U_source_ZAMO, bool Inverse_boost) {
 
-    double V_r     = U_source[1] / U_source[0];
-    double V_theta = U_source[2] / U_source[0];
-    double V_phi   = U_source[3] / U_source[0];
+    double V_r     = U_source_ZAMO[e_r] / U_source_ZAMO[e_t];
+    double V_theta = U_source_ZAMO[e_theta] / U_source_ZAMO[e_t];
+    double V_phi   = U_source_ZAMO[e_phi] / U_source_ZAMO[e_t];
+
+    if (Inverse_boost) {
+
+        V_r *= -1;
+        V_theta *= -1;
+        V_phi *= -1;
+
+    }
 
     double V_squared = V_r * V_r + V_theta * V_theta + V_phi * V_phi;
 
     double gamma = 1.0 / sqrt(1 - V_squared);
 
-    Boost_matrix[0][0] = gamma;
-    Boost_matrix[0][1] = gamma * V_r;
-    Boost_matrix[0][2] = gamma * V_theta;
-    Boost_matrix[0][3] = gamma * V_phi;
+    Boost_matrix[e_t][e_t]     =  gamma;
+    Boost_matrix[e_t][e_r]     = -gamma * V_r;
+    Boost_matrix[e_t][e_theta] = -gamma * V_theta;
+    Boost_matrix[e_t][e_phi]   = -gamma * V_phi;
 
-    for (int index = 1; index <= 3; index += 1) {
+    for (int index = e_r; index <= e_phi; index += 1) {
 
-        Boost_matrix[index][0] = Boost_matrix[0][index];
+        Boost_matrix[index][e_t] = Boost_matrix[e_t][index];
 
     }
 
-    Boost_matrix[1][1] = 1 + (gamma - 1) * V_r * V_r / V_squared;
-    Boost_matrix[1][2] = (gamma - 1) * V_r * V_theta / V_squared;
-    Boost_matrix[1][3] = (gamma - 1) * V_r * V_phi / V_squared;
+    Boost_matrix[e_r][e_r]     = 1 + (gamma - 1) * V_r * V_r / V_squared;
+    Boost_matrix[e_r][e_theta] = (gamma - 1) * V_r * V_theta / V_squared;
+    Boost_matrix[e_r][e_phi]   = (gamma - 1) * V_r * V_phi / V_squared;
 
-    Boost_matrix[2][1] = Boost_matrix[1][2];
-    Boost_matrix[3][1] = Boost_matrix[1][3];
+    Boost_matrix[e_theta][e_r] = Boost_matrix[e_r][e_theta];
+    Boost_matrix[e_phi][e_r]   = Boost_matrix[e_r][e_phi];
 
-    Boost_matrix[2][2] = 1 + (gamma - 1) * V_theta * V_theta / V_squared;
-    Boost_matrix[2][3] = (gamma - 1) * V_theta * V_phi / V_squared;
+    Boost_matrix[e_theta][e_theta] = 1 + (gamma - 1) * V_theta * V_theta / V_squared;
+    Boost_matrix[e_theta][e_phi]   = (gamma - 1) * V_theta * V_phi / V_squared;
 
-    Boost_matrix[3][2] = Boost_matrix[2][3];
+    Boost_matrix[e_phi][e_theta] = Boost_matrix[e_theta][e_phi];
 
-    Boost_matrix[3][3] = 1 + (gamma - 1) * V_phi * V_phi / V_squared;
+    Boost_matrix[e_phi][e_phi] = 1 + (gamma - 1) * V_phi * V_phi / V_squared;
 
 }
 
-//! Checks if a turning point in the theta coordinate has been passed.
-/*! Checks if a turning point in the theta coordinate has been passed between the states "State_Vector" and "Old_State"
- *
- *   \param [in] State_Vector - Pointer to the current ray state vector.
- *   \param [in] Old_State - Pointer to the previous ray state vector.
- *   \return Boolian flag that states weather a turning point has been passed.
- */
 bool Check_for_theta_turning_point(const double* const State_Vector, const double* const Old_State) {
 
     return State_Vector[e_p_theta] * Old_State[e_p_theta] < 0;
 
 }
 
-//! Computes the order of a ray.
-/*! Computes the order of a ray, given its initial conditions and the current number of turning points in the theta coordinate the ray has passed.
- *
- *   \param [in] N_theta_turning_points - The number of turning points in the theta coordinate the ray has passed
- *   \param [in] p_Initial_Conditions - Pointer to the Initial Contitions struct.
- *   \return The order of the ray (capped at n = 3).
- */
-int compute_image_order(const int N_theta_turning_points, Initial_conditions_type* const p_Initial_Conditions) {
+bool Check_for_equatorial_crossing(const double* const State_Vector, const double* const Old_State) {
+
+    return (State_Vector[e_theta] - std::numbers::pi / 2) * (Old_State[e_theta] - std::numbers::pi / 2) < 0;
+
+}
+
+int compute_image_order(const int N_theta_turning_points, const int N_equatorial_crossings, std::shared_ptr<Initial_conditions_type> const p_Initial_Conditions) {
+
+    if (p_Initial_Conditions->e_Order_counting_scheme == e_Equatorial_crossing_based) { return N_equatorial_crossings; }
 
     int order = N_theta_turning_points;
 
-    if (p_Initial_Conditions->Observer_params.inclination > M_PI_2) {
+    if (p_Initial_Conditions->Observer_params.inclination > std::numbers::pi / 2) {
 
-        order -= bool(p_Initial_Conditions->init_Three_Momentum[e_theta] < 0);
+        order -= bool(p_Initial_Conditions->Init_Momentum[e_theta] < 0);
 
     }
     else {
 
-        order -= bool(p_Initial_Conditions->init_Three_Momentum[e_theta] > 0);
-
-    }
-
-    if (order > 3) {
-
-        order = 3;
+        order -= bool(p_Initial_Conditions->Init_Momentum[e_theta] > 0);
 
     }
 
@@ -304,16 +385,7 @@ int compute_image_order(const int N_theta_turning_points, Initial_conditions_typ
 
 }
 
-//! Computes the connection coefficients.
-/*! Computes the connection coefficients, given the metric and its radial and theta derivatives, then stores it in the 3D array "Connectrion_Coeffs"
- *
- *   \param [in] s_Metric - The struct that holds the metric.
- *   \param [in] s_dr_metric - The struct that holds the radial metric derivative.
- *   \param [in] s_dtheta_metric - The struct that holds the theta metric derivative.
- *   \param [out] Connectrion_Coeffs - The 3D array that holds the connection coefficients
- *   \return Nothing.
- */
-void get_connection_coefficients(const Metric_type s_Metric, const Metric_type s_dr_metric, const Metric_type s_dtheta_metric, double Connectrion_Coeffs[4][4][4]) {
+void get_connection_coefficients(const Metric_type s_Metric, const Metric_type s_dr_metric, const Metric_type s_dtheta_metric, double Connection_Coeffs[4][4][4]) {
 
     double inv_metric[4][4]{};
 
@@ -321,159 +393,223 @@ void get_connection_coefficients(const Metric_type s_Metric, const Metric_type s
 
   /* ==================================================================== Г^t_{..} coefficients ================================================================ */
 
-    Connectrion_Coeffs[e_t][e_t][e_t]         = 0.0;
-    Connectrion_Coeffs[e_t][e_r][e_r]         = 0.0;
-    Connectrion_Coeffs[e_t][e_theta][e_theta] = 0.0;
-    Connectrion_Coeffs[e_t][e_phi][e_phi]     = 0.0;
+    Connection_Coeffs[e_t][e_t][e_t]         = 0.0;
+    Connection_Coeffs[e_t][e_r][e_r]         = 0.0;
+    Connection_Coeffs[e_t][e_theta][e_theta] = 0.0;
+    Connection_Coeffs[e_t][e_phi][e_phi]     = 0.0;
 
     /* ------------------------------------------------------------------ Г^t_{t,r} coefficients --------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_t][e_t][e_r] = inv_metric[e_t][e_t]   * s_dr_metric.Metric[e_t][e_t] / 2 + 
-                                                          inv_metric[e_t][e_phi] * s_dr_metric.Metric[e_t][e_phi] / 2;
-    Connectrion_Coeffs[e_t][e_r][e_t] = Connectrion_Coeffs[e_t][e_t][e_r];
+    Connection_Coeffs[e_t][e_t][e_r] = inv_metric[e_t][e_t] * s_dr_metric.Metric[e_t][e_t] / 2 + 
+                                       inv_metric[e_t][e_phi] * s_dr_metric.Metric[e_t][e_phi] / 2;
+    Connection_Coeffs[e_t][e_r][e_t] = Connection_Coeffs[e_t][e_t][e_r];
 
     /* ------------------------------------------------------------------ Г^t_{t,phi} coefficients ------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_t][e_t][e_phi] = 0.0;
-    Connectrion_Coeffs[e_t][e_phi][e_t] = 0.0;
+    Connection_Coeffs[e_t][e_t][e_phi] = 0.0;
+    Connection_Coeffs[e_t][e_phi][e_t] = 0.0;
 
     /* ------------------------------------------------------------------ Г^t_{t,theta} coefficients ----------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_t][e_t][e_theta] = inv_metric[e_t][e_t]   * s_dtheta_metric.Metric[e_t][e_t] / 2 + 
-                                                              inv_metric[e_t][e_phi] * s_dtheta_metric.Metric[e_t][e_phi] / 2;
-    Connectrion_Coeffs[e_t][e_theta][e_t] = Connectrion_Coeffs[e_t][e_t][e_theta];
+    Connection_Coeffs[e_t][e_t][e_theta] = inv_metric[e_t][e_t]   * s_dtheta_metric.Metric[e_t][e_t] / 2 + 
+                                           inv_metric[e_t][e_phi] * s_dtheta_metric.Metric[e_t][e_phi] / 2;
+    Connection_Coeffs[e_t][e_theta][e_t] = Connection_Coeffs[e_t][e_t][e_theta];
 
    /* ------------------------------------------------------------------ Г^t_{phi,r} coefficients -------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_t][e_phi][e_r] = inv_metric[e_t][e_t]   * s_dr_metric.Metric[e_t][e_phi] / 2 + 
-                                                            inv_metric[e_t][e_phi] * s_dr_metric.Metric[e_phi][e_phi] / 2;
-    Connectrion_Coeffs[e_t][e_r][e_phi] = Connectrion_Coeffs[e_t][e_phi][e_r];
+    Connection_Coeffs[e_t][e_phi][e_r] = inv_metric[e_t][e_t]   * s_dr_metric.Metric[e_t][e_phi] / 2 + 
+                                         inv_metric[e_t][e_phi] * s_dr_metric.Metric[e_phi][e_phi] / 2;
+    Connection_Coeffs[e_t][e_r][e_phi] = Connection_Coeffs[e_t][e_phi][e_r];
 
    /* ------------------------------------------------------------------ Г^t_{phi,theta} coefficients ---------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_t][e_phi][e_theta] = inv_metric[e_t][e_t]   * s_dtheta_metric.Metric[e_t][e_phi] / 2 + 
-                                                                inv_metric[e_t][e_phi] * s_dtheta_metric.Metric[e_phi][e_phi] / 2;
-    Connectrion_Coeffs[e_t][e_theta][e_phi] = Connectrion_Coeffs[e_t][e_phi][e_theta];
+    Connection_Coeffs[e_t][e_phi][e_theta] = inv_metric[e_t][e_t]   * s_dtheta_metric.Metric[e_t][e_phi] / 2 + 
+                                             inv_metric[e_t][e_phi] * s_dtheta_metric.Metric[e_phi][e_phi] / 2;
+    Connection_Coeffs[e_t][e_theta][e_phi] = Connection_Coeffs[e_t][e_phi][e_theta];
 
    /* ------------------------------------------------------------------ Г^t_{r,theta} coefficients ------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_t][e_theta][e_r] = 0.0;
-    Connectrion_Coeffs[e_t][e_r][e_theta] = 0.0;
+    Connection_Coeffs[e_t][e_theta][e_r] = 0.0;
+    Connection_Coeffs[e_t][e_r][e_theta] = 0.0;
 
 
   /* ==================================================================== Г^r_{..} coefficients ==================================================================== */
 
-    Connectrion_Coeffs[e_r][e_t][e_t]         = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_t][e_t] / 2;
-    Connectrion_Coeffs[e_r][e_r][e_r]         =  inv_metric[e_r][e_r] * s_dr_metric.Metric[e_r][e_r] / 2;
-    Connectrion_Coeffs[e_r][e_theta][e_theta] = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_theta][e_theta] / 2;
-    Connectrion_Coeffs[e_r][e_phi][e_phi]     = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_phi][e_phi] / 2;
+    Connection_Coeffs[e_r][e_t][e_t]         = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_t][e_t] / 2;
+    Connection_Coeffs[e_r][e_r][e_r]         =  inv_metric[e_r][e_r] * s_dr_metric.Metric[e_r][e_r] / 2;
+    Connection_Coeffs[e_r][e_theta][e_theta] = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_theta][e_theta] / 2;
+    Connection_Coeffs[e_r][e_phi][e_phi]     = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_phi][e_phi] / 2;
 
    /* ------------------------------------------------------------------ Г^r_{t,phi} coefficients ---------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_r][e_t][e_phi] = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_t][e_phi] / 2;
-    Connectrion_Coeffs[e_r][e_phi][e_t] = Connectrion_Coeffs[e_r][e_t][e_phi];
+    Connection_Coeffs[e_r][e_t][e_phi] = -inv_metric[e_r][e_r] * s_dr_metric.Metric[e_t][e_phi] / 2;
+    Connection_Coeffs[e_r][e_phi][e_t] = Connection_Coeffs[e_r][e_t][e_phi];
 
    /* ------------------------------------------------------------------ Г^r_{t,r} coefficients ------------------------------------------------------------------ */
 
-    Connectrion_Coeffs[e_r][e_t][e_r] = 0.0;
-    Connectrion_Coeffs[e_r][e_r][e_t] = 0.0;
+    Connection_Coeffs[e_r][e_t][e_r] = 0.0;
+    Connection_Coeffs[e_r][e_r][e_t] = Connection_Coeffs[e_r][e_t][e_r];
 
    /* ------------------------------------------------------------------ Г^r_{theta,r} coefficients -------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_r][e_theta][e_r] = inv_metric[e_r][e_r] * s_dtheta_metric.Metric[e_r][e_r] / 2;
-    Connectrion_Coeffs[e_r][e_r][e_theta] = Connectrion_Coeffs[e_r][e_theta][e_r];
+    Connection_Coeffs[e_r][e_theta][e_r] = inv_metric[e_r][e_r] * s_dtheta_metric.Metric[e_r][e_r] / 2;
+    Connection_Coeffs[e_r][e_r][e_theta] = Connection_Coeffs[e_r][e_theta][e_r];
 
    /* ------------------------------------------------------------------ Г^r_{r,phi} coefficients ---------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_r][e_r][e_phi] = 0.0;
-    Connectrion_Coeffs[e_r][e_phi][e_r] = 0.0;
+    Connection_Coeffs[e_r][e_r][e_phi] = 0.0;
+    Connection_Coeffs[e_r][e_phi][e_r] = Connection_Coeffs[e_r][e_r][e_phi];
 
    /* ------------------------------------------------------------------ Г^r_{t,theta} coefficients -------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_r][e_t][e_theta] = 0.0;
-    Connectrion_Coeffs[e_r][e_theta][e_t] = 0.0;
+    Connection_Coeffs[e_r][e_t][e_theta] = 0.0;
+    Connection_Coeffs[e_r][e_theta][e_t] = Connection_Coeffs[e_r][e_t][e_theta];
      
    /* ------------------------------------------------------------------ Г^r_{phi,theta} coefficients ------------------------------------------------------------ */
 
-    Connectrion_Coeffs[e_r][e_phi][e_theta] = 0.0;
-    Connectrion_Coeffs[e_r][e_theta][e_phi] = 0.0;
+    Connection_Coeffs[e_r][e_phi][e_theta] = 0.0;
+    Connection_Coeffs[e_r][e_theta][e_phi] = Connection_Coeffs[e_r][e_phi][e_theta];
 
     /* ==================================================================== Г^theta_{..} coefficients ================================================================ */
 
-    Connectrion_Coeffs[e_theta][e_t][e_t] = -inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_t][e_t] / 2;
-    Connectrion_Coeffs[e_theta][e_r][e_r] = 0.0;
-    Connectrion_Coeffs[e_theta][e_theta][e_theta] = inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_theta][e_theta] / 2;
-    Connectrion_Coeffs[e_theta][e_phi][e_phi] = 0.0;
+    Connection_Coeffs[e_theta][e_t][e_t]         = -inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_t][e_t] / 2;
+    Connection_Coeffs[e_theta][e_r][e_r]         = -inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_r][e_r] / 2;
+    Connection_Coeffs[e_theta][e_theta][e_theta] =  inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_theta][e_theta] / 2;
+    Connection_Coeffs[e_theta][e_phi][e_phi]     = -inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_phi][e_phi] / 2;
 
     /* ------------------------------------------------------------------ Г^theta_{t,phi} coefficients ---------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_theta][e_t][e_phi] = -inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_t][e_phi] / 2;
-    Connectrion_Coeffs[e_theta][e_phi][e_t] = Connectrion_Coeffs[e_theta][e_t][e_phi];
+    Connection_Coeffs[e_theta][e_t][e_phi] = -inv_metric[e_theta][e_theta] * s_dtheta_metric.Metric[e_t][e_phi] / 2;
+    Connection_Coeffs[e_theta][e_phi][e_t] = Connection_Coeffs[e_theta][e_t][e_phi];
 
     /* ------------------------------------------------------------------ Г^theta_{t,r} coefficients ------------------------------------------------------------------ */
 
-    Connectrion_Coeffs[e_theta][e_t][e_r] = 0.0;
-    Connectrion_Coeffs[e_theta][e_r][e_t] = 0.0;
+    Connection_Coeffs[e_theta][e_t][e_r] = 0.0;
+    Connection_Coeffs[e_theta][e_r][e_t] = 0.0;
 
     /* ------------------------------------------------------------------ Г^theta_{theta,r} coefficients -------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_theta][e_theta][e_r] = inv_metric[e_theta][e_theta] * s_dr_metric.Metric[e_theta][e_theta] / 2;
-    Connectrion_Coeffs[e_theta][e_r][e_theta] = Connectrion_Coeffs[e_theta][e_theta][e_r];
+    Connection_Coeffs[e_theta][e_theta][e_r] = inv_metric[e_theta][e_theta] * s_dr_metric.Metric[e_theta][e_theta] / 2;
+    Connection_Coeffs[e_theta][e_r][e_theta] = Connection_Coeffs[e_theta][e_theta][e_r];
 
     /* ------------------------------------------------------------------ Г^theta_{r,phi} coefficients ---------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_theta][e_r][e_phi] = 0.0;
-    Connectrion_Coeffs[e_theta][e_phi][e_r] = 0.0;
+    Connection_Coeffs[e_theta][e_r][e_phi] = 0.0;
+    Connection_Coeffs[e_theta][e_phi][e_r] = 0.0;
 
     /* ------------------------------------------------------------------ Г^theta_{t,theta} coefficients -------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_theta][e_t][e_theta] = 0.0;
-    Connectrion_Coeffs[e_theta][e_theta][e_t] = 0.0;
+    Connection_Coeffs[e_theta][e_t][e_theta] = 0.0;
+    Connection_Coeffs[e_theta][e_theta][e_t] = 0.0;
 
     /* ------------------------------------------------------------------ Г^theta_{phi,theta} coefficients ------------------------------------------------------------ */
 
-    Connectrion_Coeffs[e_theta][e_phi][e_theta] = 0.0;
-    Connectrion_Coeffs[e_theta][e_theta][e_phi] = 0.0;
+    Connection_Coeffs[e_theta][e_phi][e_theta] = 0.0;
+    Connection_Coeffs[e_theta][e_theta][e_phi] = 0.0;
 
   /* ==================================================================== Г^phi_{..} coefficients ==================================================================== */
 
-    Connectrion_Coeffs[e_phi][e_t][e_t] = 0.0;
-    Connectrion_Coeffs[e_phi][e_r][e_r] = 0.0;
-    Connectrion_Coeffs[e_phi][e_theta][e_theta] = 0.0;
-    Connectrion_Coeffs[e_phi][e_phi][e_phi] = 0.0;
+    Connection_Coeffs[e_phi][e_t][e_t] = 0.0;
+    Connection_Coeffs[e_phi][e_r][e_r] = 0.0;
+    Connection_Coeffs[e_phi][e_theta][e_theta] = 0.0;
+    Connection_Coeffs[e_phi][e_phi][e_phi] = 0.0;
 
    /* ------------------------------------------------------------------ Г^phi_{t,phi} coefficients ---------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_phi][e_t][e_phi] = 0.0;
-    Connectrion_Coeffs[e_phi][e_phi][e_t] = 0.0;
+    Connection_Coeffs[e_phi][e_t][e_phi] = 0.0;
+    Connection_Coeffs[e_phi][e_phi][e_t] = 0.0;
 
    /* ------------------------------------------------------------------ Г^phi_{r,phi} coefficients ---------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_phi][e_r][e_phi] = inv_metric[e_phi][e_phi] * s_dr_metric.Metric[e_phi][e_phi] / 2 + 
-                                                              inv_metric[e_phi][e_t] * s_dr_metric.Metric[e_phi][e_t] / 2;
-    Connectrion_Coeffs[e_phi][e_phi][e_r] = Connectrion_Coeffs[e_r][e_r][e_phi];
+    Connection_Coeffs[e_phi][e_r][e_phi] = inv_metric[e_phi][e_phi] * s_dr_metric.Metric[e_phi][e_phi] / 2 + 
+                                           inv_metric[e_phi][e_t] * s_dr_metric.Metric[e_phi][e_t] / 2;
+    Connection_Coeffs[e_phi][e_phi][e_r] = Connection_Coeffs[e_phi][e_r][e_phi];
 
    /* ------------------------------------------------------------------ Г^phi_{theta,phi} coefficients ------------------------------------------------------------ */
 
-    Connectrion_Coeffs[e_phi][e_theta][e_phi] = inv_metric[e_phi][e_phi] * s_dtheta_metric.Metric[e_phi][e_phi] / 2 +
-                                                                  inv_metric[e_phi][e_t] * s_dtheta_metric.Metric[e_phi][e_t] / 2;
-    Connectrion_Coeffs[e_phi][e_phi][e_theta] = Connectrion_Coeffs[e_phi][e_theta][e_phi];
+    Connection_Coeffs[e_phi][e_theta][e_phi] = inv_metric[e_phi][e_phi] * s_dtheta_metric.Metric[e_phi][e_phi] / 2 +
+                                               inv_metric[e_phi][e_t] * s_dtheta_metric.Metric[e_phi][e_t] / 2;
+    Connection_Coeffs[e_phi][e_phi][e_theta] = Connection_Coeffs[e_phi][e_theta][e_phi];
     
    /* ------------------------------------------------------------------ Г^phi_{t,r} coefficients ------------------------------------------------------------------ */
 
-    Connectrion_Coeffs[e_phi][e_t][e_r] = inv_metric[e_phi][e_phi] * s_dr_metric.Metric[e_phi][e_t] / 2 +
-                                                            inv_metric[e_phi][e_t] * s_dr_metric.Metric[e_t][e_t] / 2;
-    Connectrion_Coeffs[e_phi][e_r][e_t] = Connectrion_Coeffs[e_phi][e_t][e_r];
+    Connection_Coeffs[e_phi][e_t][e_r] = inv_metric[e_phi][e_phi] * s_dr_metric.Metric[e_phi][e_t] / 2 +
+                                         inv_metric[e_phi][e_t] * s_dr_metric.Metric[e_t][e_t] / 2;
+    Connection_Coeffs[e_phi][e_r][e_t] = Connection_Coeffs[e_phi][e_t][e_r];
 
    /* ------------------------------------------------------------------ Г^phi_{theta,r} coefficients -------------------------------------------------------------- */
 
-    Connectrion_Coeffs[e_phi][e_theta][e_r] = 0.0;
-    Connectrion_Coeffs[e_phi][e_r][e_theta] = 0.0;
+    Connection_Coeffs[e_phi][e_theta][e_r] = 0.0;
+    Connection_Coeffs[e_phi][e_r][e_theta] = Connection_Coeffs[e_phi][e_theta][e_r];
     
-   /* ------------------------------------------------------------------ Г^phi_{t,r} coefficients ------------------------------------------------------------------ */
+   /* ------------------------------------------------------------------ Г^phi_{t,theta} coefficients ------------------------------------------------------------------ */
 
-    Connectrion_Coeffs[e_phi][e_t][e_theta] = inv_metric[e_phi][e_phi] * s_dtheta_metric.Metric[e_phi][e_t] / 2 +
-                                                                inv_metric[e_phi][e_t] * s_dtheta_metric.Metric[e_t][e_t] / 2;
-    Connectrion_Coeffs[e_phi][e_theta][e_t] = Connectrion_Coeffs[e_phi][e_t][e_theta];
+    Connection_Coeffs[e_phi][e_t][e_theta] = inv_metric[e_phi][e_phi] * s_dtheta_metric.Metric[e_phi][e_t] / 2 +
+                                             inv_metric[e_phi][e_t] * s_dtheta_metric.Metric[e_t][e_t] / 2;
+    Connection_Coeffs[e_phi][e_theta][e_t] = Connection_Coeffs[e_phi][e_t][e_theta];
+
+}
+
+void get_initial_conditions_from_image_coords(std::shared_ptr<Initial_conditions_type> p_Initial_Conditions, double Image_X_coord, double Image_Y_coord) {
+
+    double (*metric)[4] = p_Initial_Conditions->Init_metric.Metric;
+
+    double inv_metric[4][4]{};
+    invert_metric(inv_metric, p_Initial_Conditions->Init_metric.Metric);
+
+    double g2 = pow(metric[e_t][e_phi], 2) - metric[e_t][e_t] * metric[e_phi][e_phi];
+    double ksi = sqrt(metric[e_phi][e_phi] / g2);
+    double gamma = -metric[e_t][e_phi] / metric[e_phi][e_phi] * ksi;
+
+    double& r_0 = p_Initial_Conditions->Observer_params.distance;
+
+    p_Initial_Conditions->Init_Momentum[e_t] = -1;
+    p_Initial_Conditions->Init_Momentum[e_phi] = sqrt(metric[e_phi][e_phi]) * ksi * Image_X_coord / (sqrt(metric[e_phi][e_phi]) * gamma * Image_X_coord - r_0);
+    p_Initial_Conditions->Init_Momentum[e_theta] = Image_Y_coord * (ksi - gamma * p_Initial_Conditions->Init_Momentum[e_phi]) * sqrt(metric[e_theta][e_theta]) / r_0;
+
+    double effective_rad_potential{};
+
+    for (int idx_1 = e_t; idx_1 <= e_phi; idx_1++) {
+
+        for (int idx_2 = e_t; idx_2 <= e_phi; idx_2++) {
+
+            if (e_r == idx_1 or e_r == idx_2) { continue; }
+
+            effective_rad_potential += inv_metric[idx_1][idx_2] * p_Initial_Conditions->Init_Momentum[idx_1] * p_Initial_Conditions->Init_Momentum[idx_2];
+
+        }
+    }
+
+    p_Initial_Conditions->Init_Momentum[e_r] = sqrt(-effective_rad_potential / inv_metric[e_r][e_r]);
+
+}
+
+std::complex<double> get_Penrose_Walker_constant(const double* const Global_State_Vector, const Simulation_Context_type* const p_Sim_Context, const std::complex<double>* const Polarization_Vector) {
+
+    double Contravariant_momentum[4]{};
+
+    Metric_type s_Metric = p_Sim_Context->p_Spacetime->get_global_metric(Global_State_Vector);
+    Manipulate_index(&s_Metric, Global_State_Vector + e_p_t, Contravariant_momentum, Raise_index);
+
+    const double& p_t     = Contravariant_momentum[e_t];
+    const double& p_r     = Contravariant_momentum[e_r];
+    const double& p_theta = Contravariant_momentum[e_theta];
+    const double& p_phi   = Contravariant_momentum[e_phi];
+
+    std::complex<double> Kappa_1 = sqrt(-s_Metric.Metric[e_theta][e_theta] * s_Metric.Metric[e_r][e_r] * s_Metric.Metric[e_t][e_t]) * (p_t * Polarization_Vector[e_r] - p_r * Polarization_Vector[e_t]);
+    std::complex<double> Kappa_2 = pow(s_Metric.Metric[e_theta][e_theta], 3.0 / 2) * sin(Global_State_Vector[e_theta]) * (p_theta * Polarization_Vector[e_phi] - p_phi * Polarization_Vector[e_theta]);
+
+    if (Kerr == p_Sim_Context->p_Init_Conditions->Metric_parameters.e_Spacetime) {
+
+        double& Spin = p_Sim_Context->p_Init_Conditions->Metric_parameters.Spin;
+
+        Kappa_1 = p_t * Polarization_Vector[e_r] - p_r * Polarization_Vector[e_t] + Spin * sin(Global_State_Vector[e_theta]) * sin(Global_State_Vector[e_theta]) * (p_r * Polarization_Vector[e_phi] - p_phi * Polarization_Vector[e_r]);
+        Kappa_2 = sin(Global_State_Vector[e_theta]) * ((Global_State_Vector[e_r] * Global_State_Vector[e_r] + Spin * Spin) * (p_phi * Polarization_Vector[e_theta] - p_theta * Polarization_Vector[e_phi]) - Spin * (p_t * Polarization_Vector[e_theta] - p_theta * Polarization_Vector[e_t]));
+
+        return (Kappa_1 - complex_i * Kappa_2) * (Global_State_Vector[e_r] - complex_i * Spin * cos(Global_State_Vector[e_theta]));
+
+    }
+
+    return Kappa_1 - complex_i * Kappa_2;
 
 }

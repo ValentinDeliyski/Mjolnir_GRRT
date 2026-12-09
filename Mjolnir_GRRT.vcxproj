@@ -19,7 +19,9 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Libraries\include\Console_printing.h" />
+    <ClInclude Include="Libraries\include\Accretion_disk\Disk_Models.h" />
+    <ClInclude Include="Libraries\include\Accretion_disk\Disk_Structs.h" />
+    <ClInclude Include="Libraries\include\Emission_integrator.h" />
     <ClInclude Include="Libraries\include\glad\glad.h" />
     <ClInclude Include="Libraries\include\GLFW\glfw3.h" />
     <ClInclude Include="Libraries\include\GLFW\glfw3native.h" />
@@ -289,13 +291,20 @@
     <ClInclude Include="Libraries\include\gsl\gsl_version.h" />
     <ClInclude Include="Libraries\include\gsl\gsl_wavelet.h" />
     <ClInclude Include="Libraries\include\gsl\gsl_wavelet2d.h" />
+    <ClInclude Include="Libraries\include\Hotspot\Hotspot_Models.h" />
+    <ClInclude Include="Libraries\include\Hotspot\Hotspot_Structs.h" />
     <ClInclude Include="Libraries\include\Input_parser.h" />
+    <ClInclude Include="Libraries\include\Integrators.h" />
+    <ClInclude Include="Libraries\include\Integrator_Structs.h" />
     <ClInclude Include="Libraries\include\KHR\khrplatform.h" />
-    <ClInclude Include="Libraries\include\Radiative_Transfer.h" />
+    <ClInclude Include="Libraries\include\Common_Model_Structs.h" />
+    <ClInclude Include="Libraries\include\Novikov_Thorne_model.h" />
+    <ClInclude Include="Libraries\include\rapidcsv.h" />
     <ClInclude Include="Libraries\include\Spacetimes.h" />
+    <ClInclude Include="Libraries\include\Step_Controller.h" />
     <ClInclude Include="Libraries\include\Structs.h" />
     <ClInclude Include="Libraries\include\Constants.h" />
-    <ClInclude Include="Libraries\include\Disk_Models.h" />
+    <ClInclude Include="Libraries\include\Emission_Models.h" />
     <ClInclude Include="Libraries\include\Enumerations.h" />
     <ClInclude Include="Libraries\include\General_GR_functions.h" />
     <ClInclude Include="Libraries\include\General_math_functions.h" />
@@ -306,28 +315,37 @@
     <ClInclude Include="Libraries\include\tinyxml2.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="src\Console_printing.cpp" />
+    <ClCompile Include="src\Emission_integrator.cpp" />
+    <ClCompile Include="src\Emission_Models.cpp" />
     <ClCompile Include="src\Disk_Models.cpp" />
     <ClCompile Include="src\Emission_fit_functions.cpp" />
     <ClCompile Include="src\General_GR_functions.cpp" />
     <ClCompile Include="src\General_math_functions.cpp" />
     <ClCompile Include="src\glad.c" />
+    <ClCompile Include="src\Hotspot_Models.cpp" />
     <ClCompile Include="src\Input_parser.cpp" />
+    <ClCompile Include="src\Geodesic_Integrator.cpp" />
     <ClCompile Include="src\IO_files.cpp" />
     <ClCompile Include="src\Lensing.cpp" />
-    <ClCompile Include="src\Radiative_Transfer.cpp" />
+    <ClCompile Include="src\Novikov_Thorne_disk_model.cpp" />
     <ClCompile Include="src\Main.cpp" />
     <ClCompile Include="src\Rendering_Engine.cpp" />
-    <ClCompile Include="src\RK45.cpp" />
     <ClCompile Include="src\Sim_Modes.cpp" />
     <ClCompile Include="src\Spacetimes\Black_Hole_With_Dark_Matter.cpp" />
     <ClCompile Include="src\Spacetimes\Gauss_Bonnet.cpp" />
     <ClCompile Include="src\Spacetimes\Janis_Newman_Winicour.cpp" />
     <ClCompile Include="src\Spacetimes\Kerr.cpp" />
+    <ClCompile Include="src\Spacetimes\Minkowski.cpp" />
+    <ClCompile Include="src\Spacetimes\Numerical_metric.cpp" />
     <ClCompile Include="src\Spacetimes\Observer.cpp" />
     <ClCompile Include="src\Spacetimes\Regular_Black_Hole.cpp" />
     <ClCompile Include="src\Spacetimes\Wormhole.cpp" />
-    <ClCompile Include="src\tinyxml2.cpp" />
+    <ClCompile Include="src\tinyxml2.cpp">
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+      </AdditionalOptions>
+      <WarningLevel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">TurnOffAllWarnings</WarningLevel>
+      <DisableSpecificWarnings Condition="'$(Configuration)|$(Platform)'=='Release|x64'">4711</DisableSpecificWarnings>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <None Include="Libraries\shaders\default.frag" />
@@ -395,11 +413,11 @@
     <LibraryPath>Libraries\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <IncludePath>Libraries\include;$(IncludePath)</IncludePath>
+    <IncludePath>Libraries\include\gsl;Libraries\include;Libraries\include\External;$(IncludePath)</IncludePath>
     <LibraryPath>Libraries\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <IncludePath>Libraries\include;$(IncludePath)</IncludePath>
+    <IncludePath>Libraries\include\External;Libraries\include;$(IncludePath)</IncludePath>
     <LibraryPath>Libraries\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -440,7 +458,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
+      <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
@@ -448,31 +466,35 @@
       <Optimization>Disabled</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <WholeProgramOptimization>false</WholeProgramOptimization>
+      <TreatAngleIncludeAsExternal>true</TreatAngleIncludeAsExternal>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <DisableAnalyzeExternal>true</DisableAnalyzeExternal>
+      <AdditionalIncludeDirectories>$(SolutionDir)Libraries\include\gsl\</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>glfw3.lib;opengl32.lib;libgsl.a;libmingwex.a;libgcc.a;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>glfw3.lib;gsl.lib;gslcblas.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
-      <FunctionLevelLinking>true</FunctionLevelLinking>
-      <SDLCheck>false</SDLCheck>
+      <WarningLevel>Level4</WarningLevel>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <Optimization>MaxSpeed</Optimization>
       <WholeProgramOptimization>true</WholeProgramOptimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>glfw3.lib;opengl32.lib;libgsl.a;libmingwex.a;libgcc.a;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>glfw3.lib;gsl.lib;gslcblas.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <ShowProgress>NotSet</ShowProgress>
     </Link>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
